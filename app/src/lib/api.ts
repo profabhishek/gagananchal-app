@@ -31,7 +31,12 @@ async function getJson<T>(path: string): Promise<T> {
   try {
     let res: Response;
     try {
-      res = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+      res = await fetch(url, {
+        // Plain (uncompressed) responses: the list is small, and it avoids proxies or load balancers
+        // that mishandle gzip for Android's HTTP client. Browsers ignore this header.
+        headers: { Accept: 'application/json', 'Accept-Encoding': 'identity' },
+        signal: controller.signal,
+      });
     } catch (e) {
       // No connection, DNS/SSL failure or timeout: the request never got an answer.
       const reason = controller.signal.aborted ? 'timeout after 20 s' : e instanceof Error ? e.message : String(e);
