@@ -125,4 +125,16 @@ class GagananchalFlowTest extends TestCase
         $this->postJson('/api/v1/devices', ['push_token' => 'ExponentPushToken[abc123XYZ]', 'platform' => 'android', 'locale' => 'hi'])->assertOk();
         $this->assertDatabaseCount('devices', 1);
     }
+
+    public function test_admin_redirects_are_full_urls(): void
+    {
+        // Route::redirect() sends a bare "/admin/issues", which drops the /gagananchal-app folder
+        // on the live site. Redirects must be full URLs built from APP_URL.
+        $res = $this->actingAs($this->admin())->get('/admin');
+        $res->assertRedirect(route('admin.issues.index'));
+        $this->assertStringStartsWith('http', $res->headers->get('Location'));
+
+        $res = $this->get('/');
+        $this->assertStringStartsWith('http', $res->headers->get('Location'));
+    }
 }

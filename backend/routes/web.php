@@ -6,7 +6,8 @@ use App\Http\Controllers\Admin\IssueController;
 use App\Http\Controllers\Admin\PageController;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/', '/admin');
+// Full URLs via route(): Route::redirect() makes host-relative links that drop the /gagananchal-app folder.
+Route::get('/', fn () => redirect()->route('admin.issues.index'));
 
 Route::middleware('guest')->group(function () {
     Route::get('admin/login', [AuthController::class, 'show'])->name('login');
@@ -14,7 +15,7 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
-    Route::redirect('/', '/admin/issues');
+    Route::get('/', fn () => redirect()->route('admin.issues.index'))->name('home');
     Route::post('logout', [AuthController::class, 'logout'])->name('logout');
 
     Route::resource('issues', IssueController::class)->except('show');
