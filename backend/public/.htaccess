@@ -5,6 +5,10 @@
 
     RewriteEngine On
 
+    # The app is served from https://iccr.gov.in/gagananchal-app (a symlink inside the Drupal folder).
+    # Change this if you deploy it under another path. Not used by "php artisan serve".
+    RewriteBase /gagananchal-app/
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
@@ -13,13 +17,11 @@
     RewriteCond %{HTTP:x-xsrf-token} .
     RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
 
-    # Redirect Trailing Slashes If Not A Folder...
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_URI} (.+)/$
-    RewriteRule ^ %1 [L,R=301]
+    # Laravel's usual "remove trailing slash" redirect is left out on purpose: behind the NIC load
+    # balancer Apache only sees http://, so that redirect would send browsers to http:// and loop.
 
-    # Send Requests To Front Controller...
+    # Send requests to Laravel. [END] stops Drupal's rules in the parent folder from running again.
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteRule ^ index.php [L]
+    RewriteRule ^ index.php [END]
 </IfModule>

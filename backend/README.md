@@ -46,24 +46,48 @@ The included `vendor/` folder has production packages only. To run the tests, fi
 
 ## Put it on the ICCR server (NGC, RHEL + Apache)
 
-Example layout. Adjust the names to match your other apps:
+The Drupal site lives in `/var/www/html/iccr_web`, which is the website root. The Laravel code goes **outside** it. Only two links go inside it.
 
-| What | Where |
-| --- | --- |
-| Laravel code | `/iccrdata/gagananchal-app` (outside the web root) |
-| Public URL | `https://iccr.gov.in/gagananchal-app` → symlink to `/iccrdata/gagananchal-app/public` |
-| Page images | `/iccrdata/gagananchal-files` → served at `https://iccr.gov.in/gagananchal-files` |
+| What | Where on the server | URL |
+| --- | --- | --- |
+| Laravel code | `/var/www/gagananchal-app` | — (never reachable from a browser) |
+| Admin + API | link `/var/www/html/iccr_web/gagananchal-app` → `/var/www/gagananchal-app/public` | `https://iccr.gov.in/gagananchal-app` |
+| Page images | `/var/www/gagananchal-files`, linked as `/var/www/html/iccr_web/gagananchal-files` | `https://iccr.gov.in/gagananchal-files` |
 
-### 1. Copy the code and link the public folder
+The images need about 3–4 GB for the 56 existing issues, plus about 50 MB per new issue. Check with `df -h /var`. If `/var` is tight, put `gagananchal-files` on a bigger partition and change the paths below.
+
+Commands that change files outside your home folder need `sudo`.
+
+### 1. Copy the code
+
+Upload the `backend` folder (with `vendor/`) to `/var/www/gagananchal-app`, e.g. with WinSCP to your home folder, then:
 
 ```bash
-# copy the backend folder to /iccrdata/gagananchal-app (vendor/ is included, no composer needed)
-ln -s /iccrdata/gagananchal-app/public /var/www/html/iccr_web/gagananchal-app
-mkdir -p /iccrdata/gagananchal-files
-ln -s /iccrdata/gagananchal-files /var/www/html/iccr_web/gagananchal-files
+sudo mv ~/backend /var/www/gagananchal-app
 ```
 
-### 2. `.env` on the server
+### 2. Folders and links
+
+```bash
+cd /var/www/gagananchal-app
+sudo mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache/data storage/logs bootstrap/cache
+sudo mkdir -p /var/www/gagananchal-files
+sudo cp deploy/gagananchal-files.htaccess /var/www/gagananchal-files/.htaccess
+sudo ln -s /var/www/gagananchal-app/public /var/www/html/iccr_web/gagananchal-app
+sudo ln -s /var/www/gagananchal-files /var/www/html/iccr_web/gagananchal-files
+```
+
+`public/.htaccess` is already set up for this subfolder:
+- `RewriteBase /gagananchal-app/`
+- the `[END]` flag
+- no trailing-slash redirect, which would loop behind the load balancer
+
+### 3. `.env`
+
+```bash
+sudo cp .env.example .env
+sudo nano .env
+```
 
 ```ini
 APP_ENV=production
@@ -79,64 +103,76 @@ DB_DATABASE=gagan
 DB_USERNAME=<a user that can only access gagan>
 DB_PASSWORD=<its password>
 
-ISSUES_STORAGE_ROOT=/iccrdata/gagananchal-files
+ISSUES_STORAGE_ROOT=/var/www/gagananchal-files
 ISSUES_PUBLIC_URL=https://iccr.gov.in/gagananchal-files
-GAGAN_PUSH_ENABLED=false   # true once the app's notifications are set up and the server can reach exp.host
+GAGAN_PUSH_ENABLED=false   # true once notifications are set up and the server can reach exp.host
 ```
 
 Never commit or share `.env`.
 
-### 3. Permissions (including SELinux on RHEL)
+### 4. Permissions (including SELinux)
 
 ```bash
-cd /iccrdata/gagananchal-app
-chown -R apache:apache storage bootstrap/cache /iccrdata/gagananchal-files
-chmod -R 775 storage bootstrap/cache /iccrdata/gagananchal-files
-# SELinux: let Apache write the app's storage and the images folder
-semanage fcontext -a -t httpd_sys_rw_content_t "/iccrdata/gagananchal-app/storage(/.*)?"
-semanage fcontext -a -t httpd_sys_rw_content_t "/iccrdata/gagananchal-app/bootstrap/cache(/.*)?"
-semanage fcontext -a -t httpd_sys_rw_content_t "/iccrdata/gagananchal-files(/.*)?"
-restorecon -Rv /iccrdata/gagananchal-app /iccrdata/gagananchal-files
+cd /var/www/gagananchal-app
+sudo chown -R apache:apache storage bootstrap/cache /var/www/gagananchal-files
+sudo chmod -R 775 storage bootstrap/cache /var/www/gagananchal-files
+sudo chmod 640 .env && sudo chown root:apache .env
+sudo semanage fcontext -a -t httpd_sys_content_t "/var/www/gagananchal-app(/.*)?"
+sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/gagananchal-app/storage(/.*)?"
+sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/gagananchal-app/bootstrap/cache(/.*)?"
+sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/gagananchal-files(/.*)?"
+sudo restorecon -Rv /var/www/gagananchal-app /var/www/gagananchal-files
+# Only if the server must reach the database over the network and SELinux blocks it:
+sudo setsebool -P httpd_can_network_connect_db 1
 ```
 
-### 4. Database, admin login and caches
+### 5. Database, admin login, caches
 
 ```bash
-php artisan key:generate --force
-php artisan migrate --force          # every table has a primary key, so it suits the Percona cluster
-php artisan gagan:admin admin@iccr.gov.in
-php artisan config:cache && php artisan route:cache && php artisan view:cache
+cd /var/www/gagananchal-app
+sudo php artisan key:generate --force           # as root: it writes .env, which apache can only read
+sudo -u apache php artisan migrate --force      # every table has a primary key (fits the Percona cluster)
+sudo -u apache php artisan gagan:admin admin@iccr.gov.in
+sudo -u apache php artisan config:cache
+sudo -u apache php artisan route:cache
+sudo -u apache php artisan view:cache
 ```
 
-### 5. Apache notes
+After any later change to `.env`, run `sudo -u apache php artisan config:cache` again.
 
-- **Rewrite rules:** `public/.htaccess` is Laravel's standard file. If `/gagananchal-app/admin` falls through to Drupal or loops, apply the same fix you use for the other subfolder apps:
-  - add `RewriteBase /gagananchal-app/`
-  - use `[END]` instead of `[L]` on the final rule
-- **HTTPS behind the NIC load balancer:** this is already handled. Laravel trusts the proxy headers, and in production it always builds `https://` links from `APP_URL`.
-- **Images folder:** put this `.htaccess` in `/iccrdata/gagananchal-files`. It lets phones cache images and stops any script from running there:
+### 6. Check
 
-  ```apache
-  Options -Indexes
-  <FilesMatch "\.(php|phtml|phar)$">
-      Require all denied
-  </FilesMatch>
-  <IfModule mod_expires.c>
-      ExpiresActive On
-      ExpiresByType image/webp "access plus 1 year"
-      ExpiresByType image/jpeg "access plus 1 year"
-  </IfModule>
-  ```
+- https://iccr.gov.in/gagananchal-app/api/v1/issues should show `{"data":[],...}`.
+- https://iccr.gov.in/gagananchal-app/admin should show the login page.
+- The Drupal site still works as before.
 
-  Each upload gets a new file name, so long caching never shows old pages.
-
-### 6. Import the existing issues (once)
+### 7. Import the existing issues (once)
 
 1. Admin → **Import from website** → **Read issues from the website** → **Create these issues**.
-2. **Convert all waiting issues.** About 56 issues take 1–2 hours; keep the tab open.
-3. Check a few issues, then **Publish all converted issues**. No notification is sent for these.
+2. **Convert all waiting issues.** About 1–2 hours for 56 issues; keep the tab open.
+3. Check a few, then **Publish all converted issues**. No notification is sent for these.
 
-Storage: about 40–70 MB per issue, so roughly 3–4 GB for all 56. Keep it on the data disk, not `/var`.
+Open the admin through `https://iccr.gov.in/...`, not the server IP, so the browser can fetch the website PDFs directly.
+
+### Updating later
+
+Upload the changed files, then:
+
+```bash
+cd /var/www/gagananchal-app
+sudo -u apache php artisan migrate --force
+sudo -u apache php artisan config:cache && sudo -u apache php artisan route:cache && sudo -u apache php artisan view:cache
+```
+
+### If something goes wrong
+
+| What you see | What to check |
+| --- | --- |
+| Drupal's "page not found" instead of the admin or JSON | Apache must follow the symlink: Drupal's `.htaccess` has `Options +FollowSymLinks`; check the vhost allows it (`AllowOverride All`). |
+| Error 500 | `storage/logs/laravel.log`; usually permissions/SELinux (step 4) or the database login. |
+| `http://` links or a redirect loop | `APP_URL` must start with `https://`; run `config:cache` again. |
+| Page images don't load in the app | Open an image URL in a browser; check `ISSUES_PUBLIC_URL`, the `gagananchal-files` link and its SELinux label. |
+| "Convert website PDF" fails | Open the admin via `https://iccr.gov.in`, not the IP. |
 
 ---
 
