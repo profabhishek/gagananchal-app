@@ -50,6 +50,14 @@
           "icon": "./assets/images/android-icon-monochrome.png",
           "color": "#7A1F2B"
         }
+      ],
+      [
+        "./plugins/with-extra-trust-anchors",
+        {
+          "certificates": [
+            "./certs/sectigo_dv_r36.pem"
+          ]
+        }
       ]
     ],
     "experiments": {

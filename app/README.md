@@ -55,6 +55,15 @@ npx eas-cli@latest submit -p ios
 3. **iPhone:** `eas build` creates the push key when you agree to the prompt (it needs the Apple developer account).
 4. On the server, set `GAGAN_PUSH_ENABLED=true`. The server must be able to reach `exp.host`.
 
+## SSL certificate note (Android)
+
+iccr.gov.in's public load balancer sends its certificate without the intermediate **Sectigo Public Server Authentication CA DV R36**. Browsers fill the gap, but Android apps fail with *"Trust anchor for certification path not found"*.
+
+The app therefore bundles that intermediate (`certs/sectigo_dv_r36.pem`, valid until 2036). The config plugin `plugins/with-extra-trust-anchors.js` adds it as an extra trust anchor next to the phone's normal ones.
+
+- This works in real builds (`eas build`), **not in Expo Go**, which can't use custom native settings.
+- The proper fix is for NIC to serve the full chain on the load balancer. Once they do, the bundled certificate is harmless.
+
 ## Checks
 
 ```powershell
