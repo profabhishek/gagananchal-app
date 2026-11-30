@@ -1,0 +1,71 @@
+# Gagananchal – Mobile app (Android + iPhone)
+
+React Native app built with **Expo SDK 58** and Expo Router. It reads issues from the backend API (`../backend`) and shows them as a book with a real page-turn effect.
+
+## What's inside
+
+| Screen | What it does |
+| --- | --- |
+| Shelf (`src/app/index.tsx`) | Latest issue, "continue reading", search, filters for year, volume and special issues, and the cover grid (2 columns on phones, up to 5 on tablets). Works offline using the last saved list. |
+| Reader (`src/app/issue/[id].tsx`) | Page-turn reader: one page on phones, two-page spread on tablets and in landscape. Swipe or tap the sides to turn, tap the middle for the bars, double-tap to zoom (pinch and pan). Grid of all pages, bookmarks, and it remembers your page. |
+| Bookmarks (`src/app/bookmarks.tsx`) | Saved pages across all issues. |
+| Settings (`src/app/settings.tsx`) | 4 looks (Heritage, Minimal, Festive, ICCR), Hindi/English, new-issue alerts, about. |
+
+- The page-turn engine is [StPageFlip](https://github.com/Nodlik/StPageFlip) (MIT licence). It runs inside a WebView: see `src/reader/reader-html.ts`. Only the pages near the current one are downloaded.
+- The API address is in `app.json` → `expo.extra.apiUrl` (default `https://iccr.gov.in/gagananchal-app/api/v1`).
+
+## Run it on your phone while developing
+
+```powershell
+cd app
+npm install
+npx expo start
+```
+
+The app uses push notifications, which Expo Go doesn't support on Android, so for full testing make a **development build**:
+
+```powershell
+npx eas-cli@latest login            # your Expo account: prof.abhishekjha
+npx eas-cli@latest init             # links the project and writes the projectId into app.json
+npx eas-cli@latest build -p android --profile development
+```
+
+For a phone to reach a backend running on your PC, set `apiUrl` to your PC's network address, for example `http://192.168.1.20:8000/api/v1`. Run the backend with `php artisan serve --host 0.0.0.0`.
+
+## Test builds for the client
+
+```powershell
+npx eas-cli@latest build -p android --profile preview   # gives an .apk link anyone can install
+npx eas-cli@latest build -p ios --profile preview       # needs the Apple account and the test iPhone registered
+```
+
+## Store builds (no Mac needed)
+
+```powershell
+npx eas-cli@latest build -p android --profile production   # .aab for Google Play
+npx eas-cli@latest build -p ios --profile production       # signed in the cloud
+npx eas-cli@latest submit -p android
+npx eas-cli@latest submit -p ios
+```
+
+## Push notifications ("new issue" alerts)
+
+1. `eas init` adds the `projectId`. Without it, the app just skips notifications.
+2. **Android:** create a Firebase project under ICCR's Google account, add the Android app `in.gov.iccr.gagananchal`, and upload its FCM V1 service-account key in Expo → Project → Credentials.
+3. **iPhone:** `eas build` creates the push key when you agree to the prompt (it needs the Apple developer account).
+4. On the server, set `GAGAN_PUSH_ENABLED=true`. The server must be able to reach `exp.host`.
+
+## Checks
+
+```powershell
+npx tsc --noEmit
+npx expo lint
+```
+
+If you update `page-flip`, run `node scripts/build-reader-lib.js` to re-embed it.
+
+## App details
+
+- Name on the phone: गगनांचल
+- Android package / iOS bundle ID: `in.gov.iccr.gagananchal`
+- Icon and splash: `assets/images/` (made from the Tiro Devanagari Hindi font, SIL Open Font License)

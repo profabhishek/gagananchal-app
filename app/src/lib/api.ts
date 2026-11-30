@@ -1,0 +1,95 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { API_URL } from './config';
+
+export type Issue = {
+  id: number;
+  title: string;
+  title_hi: string | null;
+  volume: number | null;
+  issue_no: string | null;
+  period: string | null;
+  year: number | null;
+  is_special: boolean;
+  released_on: string | null;
+  page_count: number;
+  cover: string | null;
+  pdf_url: string | null;
+  updated_at: string | null;
+};
+
+export type Page = { n: number; image: string; thumb: string; w: number; h: number };
+export type IssueDetail = Issue & { pages: Page[] };
+
+const LIST_KEY = 'cache:issues:v1';
+const detailKey = (id: number) => `cache:issue:${id}:v1`;
+
+async function getJson<T>(path: string): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(`${API_URL}${path}`, { headers: { Accept: 'application/json' }, signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Result plus whether it came from the phone's saved copy (no internet). */
+export type Loaded<T> = { data: T; fromCache: boolean };
+
+/** All published issues, newest first. Saved on the phone so the shelf works offline. */
+export async function fetchIssues(): Promise<Loaded<Issue[]>> {
+  try {
+    const all: Issue[] = [];
+    let page = 1;
+    let last = 1;
+    do {
+      const res = await getJson<{ data: Issue[]; meta: { last_page: number } }>(`/issues?per_page=100&page=${page}`);
+      all.push(...res.data);
+      last = res.meta.last_page;
+      page++;
+    } while (page <= last && page <= 20);
+    AsyncStorage.setItem(LIST_KEY, JSON.stringify(all)).catch(() => {});
+    return { data: all, fromCache: false };
+  } catch (e) {
+    const cached = await readCachedIssues();
+    if (cached) return { data: cached, fromCache: true };
+    throw e;
+  }
+}
+
+export async function readCachedIssues(): Promise<Issue[] | null> {
+  const raw = await AsyncStorage.getItem(LIST_KEY).catch(() => null);
+  return raw ? (JSON.parse(raw) as Issue[]) : null;
+}
+
+/** One issue with its pages. Saved on the phone after the first open. */
+export async function fetchIssue(id: number): Promise<Loaded<IssueDetail>> {
+  try {
+    const res = await getJson<{ data: IssueDetail }>(`/issues/${id}`);
+    AsyncStorage.setItem(detailKey(id), JSON.stringify(res.data)).catch(() => {});
+    return { data: res.data, fromCache: false };
+  } catch (e) {
+    const raw = await AsyncStorage.getItem(detailKey(id)).catch(() => null);
+    if (raw) return { data: JSON.parse(raw) as IssueDetail, fromCache: true };
+    throw e;
+  }
+}
+
+export async function registerDevice(pushToken: string, platform: string, locale: string): Promise<void> {
+  await fetch(`${API_URL}/devices`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ push_token: pushToken, platform, locale }),
+  });
+}
+
+export async function unregisterDevice(pushToken: string): Promise<void> {
+  await fetch(`${API_URL}/devices`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ push_token: pushToken }),
+  });
+}

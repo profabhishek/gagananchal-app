@@ -5,8 +5,8 @@ The Gagananchal (गगनांचल) reader app for ICCR: Android and iPhone 
 | Folder | What it is |
 | --- | --- |
 | [`backend/`](backend/) | Laravel 13 admin panel + API: issue management, in-browser PDF → page image conversion, import from iccr.gov.in |
-| `app/` | React Native (Expo) mobile app. Coming next |
+| [`app/`](app/) | React Native (Expo SDK 58) app for Android and iPhone: shelf with filters, page-turn reader, bookmarks, 4 themes, Hindi/English, new-issue alerts |
 
-Setup and server deployment: see [backend/README.md](backend/README.md).
+Backend setup and server deployment: [backend/README.md](backend/README.md). App development, builds and store submission: [app/README.md](app/README.md).
 
 Never commit `.env` files or database passwords.

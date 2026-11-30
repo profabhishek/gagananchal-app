@@ -1,0 +1,362 @@
+import { Image } from 'expo-image';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { BookmarkIcon, ChevronDown, CloseIcon, SearchIcon, SettingsIcon } from '@/components/icons';
+import { IssueCover } from '@/components/issue-cover';
+import { OrnamentBand } from '@/components/ornament';
+import { PickerSheet } from '@/components/picker-sheet';
+import { fetchIssues, readCachedIssues, type Issue } from '@/lib/api';
+import { issueHeading, issueSubheading } from '@/lib/i18n';
+import { useSettings } from '@/lib/settings';
+import { getAllProgress, type Progress } from '@/lib/storage';
+import { FONTS } from '@/lib/themes';
+
+const H_PAD = 18;
+const GAP = 16;
+
+export default function ShelfScreen() {
+  const { theme, t, lang } = useSettings();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+
+  const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [progress, setProgress] = useState<Record<string, Progress>>({});
+
+  const [query, setQuery] = useState('');
+  const [year, setYear] = useState<number | null>(null);
+  const [volume, setVolume] = useState<number | null>(null);
+  const [specialOnly, setSpecialOnly] = useState(false);
+  const [sheet, setSheet] = useState<'year' | 'volume' | null>(null);
+
+  // Loads the list; state is only set when the request finishes (promise callbacks).
+  const load = useCallback(
+    () =>
+      fetchIssues().then(
+        (res) => {
+          setIssues(res.data);
+          setOffline(res.fromCache);
+          setError(false);
+        },
+        () => setError(true),
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    // Show the saved copy instantly, then refresh from the server.
+    readCachedIssues().then((cached) => cached && setIssues((cur) => cur ?? cached));
+    load();
+  }, [load]);
+
+  useFocusEffect(
+    useCallback(() => {
+      getAllProgress().then(setProgress);
+    }, []),
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+
+  const filtersActive = !!query.trim() || year !== null || volume !== null || specialOnly;
+
+  const filtered = useMemo(() => {
+    if (!issues) return [];
+    const q = query.trim().toLowerCase();
+    return issues.filter((i) => {
+      if (year !== null && i.year !== year) return false;
+      if (volume !== null && i.volume !== volume) return false;
+      if (specialOnly && !i.is_special) return false;
+      if (!q) return true;
+      const hay = [i.title, i.title_hi, issueHeading(i, 'hi'), issueHeading(i, 'en'), issueSubheading(i, lang), String(i.year ?? '')]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [issues, query, year, volume, specialOnly, lang]);
+
+  const latest = !filtersActive ? filtered[0] : undefined;
+  const gridItems = latest ? filtered.slice(1) : filtered;
+
+  const years = useMemo(() => [...new Set((issues ?? []).map((i) => i.year).filter((y): y is number => !!y))].sort((a, b) => b - a), [issues]);
+  const volumes = useMemo(() => [...new Set((issues ?? []).map((i) => i.volume).filter((v): v is number => !!v))].sort((a, b) => b - a), [issues]);
+  const hasSpecial = (issues ?? []).some((i) => i.is_special);
+
+  const lastRead = findLastRead(progress, issues);
+
+  const columns = width >= 1100 ? 5 : width >= 820 ? 4 : width >= 560 ? 3 : 2;
+  const cardWidth = Math.floor((width - H_PAD * 2 - GAP * (columns - 1)) / columns);
+  const open = (id: number) => router.push({ pathname: '/issue/[id]', params: { id: String(id) } });
+
+  const header = (
+    <View>
+      <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.brand, { color: theme.primary, fontFamily: theme.titleFont }]}>गगनांचल</Text>
+          <Text style={[styles.tagline, { color: theme.muted }]}>{t('tagline')}</Text>
+        </View>
+        <IconButton label={t('bookmarks')} onPress={() => router.push('/bookmarks')}>
+          <BookmarkIcon color={theme.ink} />
+        </IconButton>
+        <IconButton label={t('settings')} onPress={() => router.push('/settings')}>
+          <SettingsIcon color={theme.ink} />
+        </IconButton>
+      </View>
+      <View style={{ paddingHorizontal: H_PAD }}>
+        <OrnamentBand theme={theme} />
+      </View>
+
+      {offline && (
+        <View style={[styles.notice, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Text style={{ color: theme.muted, fontFamily: FONTS.body }}>{t('offline')}</Text>
+        </View>
+      )}
+
+      {lastRead && !filtersActive && (
+        <Pressable
+          onPress={() => open(lastRead.issue.id)}
+          style={[styles.continueCard, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius }]}
+          accessibilityRole="button"
+        >
+          {lastRead.issue.cover && <Image source={{ uri: lastRead.issue.cover }} style={styles.continueThumb} cachePolicy="disk" />}
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.kicker, { color: theme.accent }]}>{t('continueReading')}</Text>
+            <Text style={[styles.continueTitle, { color: theme.ink }]} numberOfLines={1}>
+              {issueHeading(lastRead.issue, lang)}
+            </Text>
+            <Text style={{ color: theme.muted, fontFamily: FONTS.body }}>
+              {t('page')} {lastRead.p.page} {t('of')} {lastRead.p.total}
+            </Text>
+            <View style={[styles.track, { backgroundColor: theme.line }]}>
+              <View style={[styles.trackFill, { backgroundColor: theme.primary, width: `${(lastRead.p.page / lastRead.p.total) * 100}%` }]} />
+            </View>
+          </View>
+        </Pressable>
+      )}
+
+      {latest && (
+        <View style={[styles.hero, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius }]}>
+          <Pressable onPress={() => open(latest.id)} accessibilityRole="button" accessibilityLabel={issueHeading(latest, lang)}>
+            <View style={[styles.heroCover, { width: Math.min(170, width * 0.38) }]}>
+              {latest.cover && <Image source={{ uri: latest.cover }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} cachePolicy="disk" />}
+            </View>
+          </Pressable>
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <View style={[styles.newBadge, { backgroundColor: theme.accent }]}>
+              <Text style={styles.newBadgeText}>{t('latest')}</Text>
+            </View>
+            <Text style={[styles.heroTitle, { color: theme.ink, fontFamily: theme.titleFont }]}>{issueHeading(latest, lang)}</Text>
+            {!!issueSubheading(latest, lang) && <Text style={[styles.heroSub, { color: theme.muted }]}>{issueSubheading(latest, lang)}</Text>}
+            {latest.page_count > 0 && (
+              <Text style={[styles.heroSub, { color: theme.muted }]}>
+                {latest.page_count} {t('pages')}
+              </Text>
+            )}
+            <Pressable onPress={() => open(latest.id)} style={[styles.readBtn, { backgroundColor: theme.primary }]} accessibilityRole="button">
+              <Text style={[styles.readBtnText, { color: theme.onPrimary }]}>{t('readNow')}</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      <Text style={[styles.section, { color: theme.ink }]}>{t('allIssues')}</Text>
+
+      <View style={[styles.search, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius + 4 }]}>
+        <SearchIcon color={theme.muted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('search')}
+          placeholderTextColor={theme.muted}
+          style={[styles.searchInput, { color: theme.ink }]}
+          returnKeyType="search"
+          autoCorrect={false}
+        />
+        {!!query && (
+          <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityLabel={t('clear')}>
+            <CloseIcon size={18} color={theme.muted} />
+          </Pressable>
+        )}
+      </View>
+
+      <View style={styles.chips}>
+        <Chip label={year ? `${t('year')} ${year}` : t('allYears')} active={year !== null} onPress={() => setSheet('year')} dropdown />
+        {volumes.length > 0 && (
+          <Chip label={volume ? `${t('volume')} ${volume}` : t('allVolumes')} active={volume !== null} onPress={() => setSheet('volume')} dropdown />
+        )}
+        {hasSpecial && <Chip label={t('special')} active={specialOnly} onPress={() => setSpecialOnly((v) => !v)} />}
+        {filtersActive && (
+          <Pressable
+            onPress={() => {
+              setQuery('');
+              setYear(null);
+              setVolume(null);
+              setSpecialOnly(false);
+            }}
+            style={styles.clearBtn}
+          >
+            <Text style={{ color: theme.primary, fontFamily: FONTS.bodyBold }}>{t('clear')}</Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+
+  if (!issues && error) {
+    return (
+      <View style={[styles.center, { backgroundColor: theme.bg }]}>
+        <Text style={[styles.brand, { color: theme.primary, fontFamily: theme.titleFont }]}>गगनांचल</Text>
+        <Text style={{ color: theme.muted, fontFamily: FONTS.body, marginVertical: 12 }}>{t('loadError')}</Text>
+        <Pressable onPress={load} style={[styles.readBtn, { backgroundColor: theme.primary }]}>
+          <Text style={[styles.readBtnText, { color: theme.onPrimary }]}>{t('retry')}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (!issues) {
+    return (
+      <View style={[styles.center, { backgroundColor: theme.bg }]}>
+        <Text style={[styles.brand, { color: theme.primary, fontFamily: theme.titleFont }]}>गगनांचल</Text>
+        <ActivityIndicator color={theme.primary} style={{ marginTop: 16 }} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      <FlatList
+        key={`grid-${columns}`}
+        data={gridItems}
+        keyExtractor={(i) => String(i.id)}
+        numColumns={columns}
+        ListHeaderComponent={header}
+        columnWrapperStyle={columns > 1 ? { gap: GAP, paddingHorizontal: H_PAD } : undefined}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 22 }}
+        renderItem={({ item }) => {
+          const p = progress[String(item.id)];
+          return <IssueCover issue={item} width={cardWidth} onPress={() => open(item.id)} progress={p ? p.page / p.total : undefined} />;
+        }}
+        ListEmptyComponent={
+          filtersActive ? <Text style={[styles.empty, { color: theme.muted }]}>{t('noResults')}</Text> : undefined
+        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={8}
+        windowSize={7}
+      />
+
+      <PickerSheet
+        visible={sheet === 'year'}
+        title={t('year')}
+        options={[{ value: null, label: t('allYears') }, ...years.map((y) => ({ value: y, label: String(y) }))]}
+        selected={year}
+        onSelect={setYear}
+        onClose={() => setSheet(null)}
+      />
+      <PickerSheet
+        visible={sheet === 'volume'}
+        title={t('volume')}
+        options={[{ value: null, label: t('allVolumes') }, ...volumes.map((v) => ({ value: v, label: `${t('volume')} ${v}` }))]}
+        selected={volume}
+        onSelect={setVolume}
+        onClose={() => setSheet(null)}
+      />
+    </View>
+  );
+}
+
+/** Most recently read issue that is part-way through, for the "continue reading" card. */
+function findLastRead(progress: Record<string, Progress>, issues: Issue[] | null) {
+  const list = Object.values(progress).sort((a, b) => b.updatedAt - a.updatedAt);
+  for (const p of list) {
+    const issue = issues?.find((i) => i.id === p.issueId);
+    if (issue && p.page > 1 && p.page < p.total) return { issue, p };
+  }
+  return null;
+}
+
+function IconButton({ children, onPress, label }: { children: React.ReactNode; onPress: () => void; label: string }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={8} style={styles.iconBtn} accessibilityRole="button" accessibilityLabel={label}>
+      {children}
+    </Pressable>
+  );
+}
+
+function Chip({ label, active, onPress, dropdown }: { label: string; active: boolean; onPress: () => void; dropdown?: boolean }) {
+  const { theme } = useSettings();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={[
+        styles.chip,
+        { borderColor: active ? theme.primary : theme.line, backgroundColor: active ? theme.primary : theme.surface },
+      ]}
+    >
+      <Text style={[styles.chipText, { color: active ? theme.onPrimary : theme.ink }]}>{label}</Text>
+      {dropdown && <ChevronDown color={active ? theme.onPrimary : theme.muted} />}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: H_PAD, paddingBottom: 6 },
+  brand: { fontSize: 38, lineHeight: 56 },
+  tagline: { fontFamily: FONTS.body, fontSize: 13.5, marginTop: -6 },
+  iconBtn: { padding: 8, marginLeft: 4 },
+  notice: { marginHorizontal: H_PAD, marginTop: 12, padding: 10, borderRadius: 8, borderWidth: 1 },
+  continueCard: { flexDirection: 'row', gap: 14, alignItems: 'center', marginHorizontal: H_PAD, marginTop: 16, padding: 12, borderWidth: 1 },
+  continueThumb: { width: 52, height: 68, borderRadius: 4 },
+  kicker: { fontFamily: FONTS.bodyBold, fontSize: 12.5, letterSpacing: 0.3 },
+  continueTitle: { fontFamily: FONTS.bodyBold, fontSize: 16 },
+  track: { height: 4, borderRadius: 2, marginTop: 6, overflow: 'hidden' },
+  trackFill: { height: 4 },
+  hero: { flexDirection: 'row', gap: 18, marginHorizontal: H_PAD, marginTop: 18, padding: 16, borderWidth: 1 },
+  heroCover: {
+    aspectRatio: 612 / 792,
+    borderRadius: 4,
+    overflow: 'hidden',
+    backgroundColor: '#ddd',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  newBadge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, marginBottom: 8 },
+  newBadgeText: { color: '#fff', fontFamily: FONTS.bodyBold, fontSize: 12 },
+  heroTitle: { fontSize: 23, lineHeight: 34 },
+  heroSub: { fontFamily: FONTS.body, fontSize: 14.5 },
+  readBtn: { alignSelf: 'flex-start', marginTop: 14, paddingHorizontal: 22, paddingVertical: 10, borderRadius: 999 },
+  readBtnText: { fontFamily: FONTS.bodyBold, fontSize: 16 },
+  section: { fontFamily: FONTS.bodyBold, fontSize: 20, marginHorizontal: H_PAD, marginTop: 26, marginBottom: 10 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: H_PAD, paddingHorizontal: 12, borderWidth: 1, height: 46 },
+  searchInput: { flex: 1, fontFamily: FONTS.body, fontSize: 16, paddingVertical: 0 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: H_PAD, marginTop: 12, marginBottom: 4 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, height: 36, borderRadius: 999, borderWidth: 1 },
+  chipText: { fontFamily: FONTS.bodyMedium, fontSize: 14.5 },
+  clearBtn: { justifyContent: 'center', paddingHorizontal: 8 },
+  empty: { textAlign: 'center', marginTop: 30, fontFamily: FONTS.body, fontSize: 15 },
+});
