@@ -35,6 +35,7 @@ export default function ShelfScreen() {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState(false);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
 
@@ -52,8 +53,12 @@ export default function ShelfScreen() {
           setIssues(res.data);
           setOffline(res.fromCache);
           setError(false);
+          setErrorDetail(null);
         },
-        () => setError(true),
+        (e: unknown) => {
+          setError(true);
+          setErrorDetail(e instanceof Error ? e.message : String(e));
+        },
       ),
     [],
   );
@@ -225,9 +230,15 @@ export default function ShelfScreen() {
       <View style={[styles.center, { backgroundColor: theme.bg }]}>
         <Text style={[styles.brand, { color: theme.primary, fontFamily: theme.titleFont }]}>गगनांचल</Text>
         <Text style={{ color: theme.muted, fontFamily: FONTS.body, marginVertical: 12 }}>{t('loadError')}</Text>
-        <Pressable onPress={load} style={[styles.readBtn, { backgroundColor: theme.primary }]}>
+        <Pressable onPress={load} style={[styles.readBtn, { backgroundColor: theme.primary, alignSelf: 'center' }]}>
           <Text style={[styles.readBtnText, { color: theme.onPrimary }]}>{t('retry')}</Text>
         </Pressable>
+        {/* Technical reason, so problems can be diagnosed from a screenshot. */}
+        {!!errorDetail && (
+          <Text selectable style={[styles.errorDetail, { color: theme.muted }]}>
+            {errorDetail}
+          </Text>
+        )}
       </View>
     );
   }
@@ -359,4 +370,5 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: FONTS.bodyMedium, fontSize: 14.5 },
   clearBtn: { justifyContent: 'center', paddingHorizontal: 8 },
   empty: { textAlign: 'center', marginTop: 30, fontFamily: FONTS.body, fontSize: 15 },
+  errorDetail: { marginTop: 22, fontSize: 11.5, textAlign: 'center', opacity: 0.8, maxWidth: 340 },
 });

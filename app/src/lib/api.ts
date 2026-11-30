@@ -25,11 +25,25 @@ const LIST_KEY = 'cache:issues:v1';
 const detailKey = (id: number) => `cache:issue:${id}:v1`;
 
 async function getJson<T>(path: string): Promise<T> {
+  const url = `${API_URL}${path}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const res = await fetch(`${API_URL}${path}`, { headers: { Accept: 'application/json' }, signal: controller.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    let res: Response;
+    try {
+      res = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+    } catch (e) {
+      // No connection, DNS/SSL failure or timeout: the request never got an answer.
+      const reason = controller.signal.aborted ? 'timeout after 20 s' : e instanceof Error ? e.message : String(e);
+      throw new Error(`${reason} — ${url}`);
+    }
+    const type = res.headers.get('content-type') ?? '';
+    if (!res.ok) throw new Error(`HTTP ${res.status} (${type || 'no type'}) — ${url}`);
+    if (!type.includes('json')) {
+      // Usually a firewall or Drupal page instead of the API.
+      const text = (await res.text()).replace(/\s+/g, ' ').slice(0, 120);
+      throw new Error(`Not JSON (${type || 'no type'}): ${text} — ${url}`);
+    }
     return (await res.json()) as T;
   } finally {
     clearTimeout(timer);
