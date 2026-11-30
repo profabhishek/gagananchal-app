@@ -50,7 +50,7 @@
 
 @push('scripts')
 <script type="module">
-import { convertIssue, downloadPdf } from '{{ asset('admin/converter.js') }}';
+import { convertIssue, downloadPdf } from '{{ asset('admin-assets/converter.js') }}';
 
 const CSRF = document.querySelector('meta[name=csrf-token]').content;
 const LISTING = @json($listingUrl);

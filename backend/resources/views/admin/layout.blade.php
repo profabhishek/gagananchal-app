@@ -6,7 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
     <title>@yield('title', 'Admin') · Gagananchal App</title>
-    <link rel="stylesheet" href="{{ asset('admin/admin.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('admin-assets/admin.css') }}?v=1">
 </head>
 <body>
 <header class="topbar">
