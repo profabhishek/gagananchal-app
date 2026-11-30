@@ -16,21 +16,21 @@ React Native app built with **Expo SDK 58** and Expo Router. It reads issues fro
 
 ## Run it on your phone while developing
 
+**Expo Go can't load data from iccr.gov.in.** It ignores the app's certificate fix (see "SSL certificate note" below), so use a **development build**: your own version of Expo Go with the fix inside. Build it once:
+
 ```powershell
 cd app
 npm install
-npx expo start
-```
-
-The app uses push notifications, which Expo Go doesn't support on Android, so for full testing make a **development build**:
-
-```powershell
-npx eas-cli@latest login            # your Expo account: prof.abhishekjha
-npx eas-cli@latest init             # links the project and writes the projectId into app.json
 npx eas-cli@latest build -p android --profile development
 ```
 
-For a phone to reach a backend running on your PC, set `apiUrl` to your PC's network address, for example `http://192.168.1.20:8000/api/v1`. Run the backend with `php artisan serve --host 0.0.0.0`.
+Install that APK on the phone. From then on, for live reload:
+
+```powershell
+npx expo start
+```
+
+Open the development build on the phone and choose your PC (same Wi-Fi) or scan the QR code with it. You only need a new development build when native settings or packages change, for example `app.json` plugins or a new Expo package.
 
 ## Test builds for the client
 
