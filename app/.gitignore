@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Public CA certificates bundled into the app (not private keys)
+!certs/*.pem
