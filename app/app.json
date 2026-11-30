@@ -59,7 +59,15 @@
     "extra": {
       "apiUrl": "https://iccr.gov.in/gagananchal-app/api/v1",
       "websiteUrl": "https://iccr.gov.in/publication/gagananchal",
-      "privacyUrl": "https://iccr.gov.in/privacy-policy"
+      "privacyUrl": "https://iccr.gov.in/privacy-policy",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "19bf62df-8692-4142-82eb-9c6c90b44af0"
+      }
     }
   }
 }
