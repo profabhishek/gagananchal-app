@@ -17,7 +17,7 @@ import Svg, { Path } from 'react-native-svg';
 import { BrandBar } from '@/components/brand-bar';
 import { LocationIcon } from '@/components/icons';
 import { useAuth } from '@/lib/auth';
-import { PRIVACY_URL } from '@/lib/config';
+import { APP_VERSION, PRIVACY_URL } from '@/lib/config';
 import { googleAvailable } from '@/lib/google-auth';
 import { ApiError } from '@/lib/http';
 import type { StringKey } from '@/lib/i18n';
@@ -41,6 +41,7 @@ export default function WelcomeScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {token ? <LocationStep /> : <LoginStep />}
+        <Text style={[styles.consent, { color: theme.muted, marginTop: 18 }]}>v{APP_VERSION}</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -48,7 +49,8 @@ export default function WelcomeScreen() {
 
 function errorText(e: unknown, t: (k: StringKey) => string): string {
   if (e instanceof ApiError) {
-    if (e.offline) return t('noInternet');
+    // the technical reason helps ICCR's IT staff; readers can ignore it
+    if (e.offline) return `${t('noInternet')}\n\n(${e.message})`;
     return Object.values(e.errors)[0] || e.message || t('somethingWrong');
   }
   return t('somethingWrong');

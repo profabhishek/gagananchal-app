@@ -52,7 +52,9 @@ export async function request<T>(url: string, opts: Options = {}): Promise<T> {
     res = await fetch(url, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, signal: controller.signal });
   } catch (e) {
     const reason = controller.signal.aborted ? 'timeout' : e instanceof Error ? e.message : String(e);
-    throw new ApiError(reason, 0, { url });
+    // fetch only says "Network request failed"; ask the phone's network layer for the real cause
+    const detail = controller.signal.aborted ? '' : await nativeReason(url);
+    throw new ApiError(detail ? `${reason}: ${detail}` : reason, 0, { url });
   } finally {
     clearTimeout(timer);
   }
@@ -70,4 +72,34 @@ export async function request<T>(url: string, opts: Options = {}): Promise<T> {
   }
   if (!type.includes('json')) throw new ApiError(`Not JSON (${type || 'no type'})`, 502, { url });
   return data as T;
+}
+
+/**
+ * Repeats a simple GET with XMLHttpRequest, whose native error text (for example
+ * "Trust anchor for certification path not found" or "Unable to resolve host") React Native
+ * keeps on the request object, so the screen can show why the connection failed.
+ */
+function nativeReason(url: string): Promise<string> {
+  return new Promise((resolve) => {
+    try {
+      const xhr = new XMLHttpRequest();
+      const timer = setTimeout(() => {
+        xhr.abort();
+        resolve('no answer within 15 s');
+      }, 15000);
+      xhr.onload = () => {
+        clearTimeout(timer);
+        resolve(`a plain GET reached the server (HTTP ${xhr.status})`);
+      };
+      xhr.onerror = () => {
+        clearTimeout(timer);
+        const raw = (xhr as unknown as { _response?: unknown })._response;
+        resolve(typeof raw === 'string' && raw ? raw.slice(0, 300) : '');
+      };
+      xhr.open('GET', url);
+      xhr.send();
+    } catch {
+      resolve('');
+    }
+  });
 }

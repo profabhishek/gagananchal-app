@@ -751,7 +751,8 @@ function DoneStep({ result, onNew }: { result: Submitted; onNew: () => void }) {
 
 function errorText(e: unknown, t: (k: StringKey) => string): string {
   if (e instanceof ApiError) {
-    if (e.offline) return t('noInternet');
+    // the technical reason helps ICCR's IT staff; readers can ignore it
+    if (e.offline) return `${t('noInternet')}\n\n(${e.message})`;
     return e.message || t('somethingWrong');
   }
   return t('somethingWrong');
