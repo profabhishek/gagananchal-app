@@ -183,4 +183,58 @@ sudo -u apache php artisan config:cache && sudo -u apache php artisan route:cach
 | `GET /api/v1/issues?year=2026&volume=49&q=June&special=1&page=1` | Published issues, newest first (60 per page) |
 | `GET /api/v1/filters` | Years and volumes that have published issues |
 | `GET /api/v1/issues/{id}` | One issue with `pages: [{n, image, thumb, w, h}]` |
-| `POST /api/v1/devices` `{push_token, platform, locale}` | Registers a phone for "new issue" notifications |
+| `POST /api/v1/devices` `{push_token, platform, locale}` | Registers a phone for "new issue" notifications (app 1.0; still works) |
+| `POST /api/v1/installs` `{install_id, platform, locale, app_version, push_token?}` | Every app start (1.1+). Counts the install and notes its city from the connection; `push_token: ""` = notifications off |
+| `GET /api/v1/institutions` | Hindi institutions for the Institutions tab |
+| `POST /api/v1/auth/otp/send` `{phone}` | Sends a login OTP by SMS (Android) |
+| `POST /api/v1/auth/otp/verify` `{phone, otp, install_id, platform, app_version}` | Returns `{token, user}` |
+| `POST /api/v1/auth/google` `{id_token, …}` | Google login; returns `{token, user}` |
+| `GET /api/v1/me` · `PATCH /api/v1/me {name}` | The logged-in reader (send `Authorization: Bearer <token>`) |
+| `POST /api/v1/me/location` `{latitude, longitude, accuracy, city, state, country, country_code}` | GPS position from the phone |
+| `POST /api/v1/auth/logout` · `DELETE /api/v1/me` | Log out · delete the account and its data |
+
+---
+
+## Login, location and institutions (version 1.1, December 2026)
+
+What was added:
+
+- **Android readers log in** with Google or a mobile OTP, and must allow location. Their GPS position and city are saved with their account.
+- **iPhone readers** don't log in and aren't asked for location. Each install is counted, with the city worked out from the internet connection.
+- **Admin → Readers** lists readers with their login, city/state, GPS map link and last visit. It has filters, counts by state and a CSV download (Excel-safe, Hindi names kept).
+- **Admin → Readers → All installs** shows every Android and iPhone install by city.
+- **Admin → Institutions** manages the list shown in the app's Institutions tab. Add entries one by one, or import a CSV file saved from Excel.
+- **Public page** `https://iccr.gov.in/gagananchal-app/account-deletion`. Google Play needs this link.
+
+### What ICCR must provide before the Android release
+
+| What | Where it goes | Notes |
+| --- | --- | --- |
+| NIC SMS gateway account: username, PIN, sender ID (signature) | `.env` `NIC_SMS_*` | Ask NIC to whitelist the server's outgoing IP if they require it. |
+| DLT entity ID and an approved OTP **template ID** | `.env` `NIC_SMS_DLT_*` | `GAGAN_OTP_MESSAGE` must match the approved template word for word. |
+| Google Cloud OAuth client IDs | Web client → `.env` `GAGAN_GOOGLE_CLIENT_IDS` and `app/app.json` `extra.googleWebClientId` | Also create **Android** clients (package `in.gov.iccr.gagananchal`) with the SHA-1 of the EAS upload key **and** of Play App Signing. See app/README.md. |
+| Support e-mail | `.env` `GAGAN_SUPPORT_EMAIL` | Shown on the account-deletion page. |
+| A reviewer test number + fixed OTP | `.env` `GAGAN_TEST_PHONE`, `GAGAN_TEST_OTP` | Give the same in Play Console → App access. |
+| (Optional) IP-to-city database | `.env` `GAGAN_GEOIP_DB` | Free "IP to City Lite" `.mmdb` from db-ip.com, or GeoLite2-City from MaxMind. Put it outside the web root, e.g. `/var/www/gagananchal-geo/city.mmdb`. Without it, iPhone installs are counted but not placed. |
+
+The server must be able to open **outgoing HTTPS** to `smsgw.sms.gov.in` (SMS), `oauth2.googleapis.com` (Google login) and `exp.host` (notifications). Check from the server:
+`curl -sI https://oauth2.googleapis.com/tokeninfo | head -1` and `curl -sI https://smsgw.sms.gov.in | head -1`.
+
+### Updating the server to 1.1
+
+Upload the new code (it includes the new `vendor` folder: Sanctum and the GeoIP reader were added), then:
+
+```bash
+cd /var/www/gagananchal-app
+sudo nano .env      # add the new lines from .env.example: GAGAN_SMS_DRIVER=nic, NIC_SMS_*, GAGAN_GOOGLE_CLIENT_IDS, GAGAN_SUPPORT_EMAIL ...
+sudo -u apache php artisan migrate --force      # adds app_users, otp_codes, institutions, personal_access_tokens; extends devices
+sudo -u apache php artisan config:cache && sudo -u apache php artisan route:cache && sudo -u apache php artisan view:cache
+```
+
+Check: https://iccr.gov.in/gagananchal-app/api/v1/institutions shows `{"ok":true,"data":[]}`, and the admin menu shows **Readers** and **Institutions**.
+
+The migration works on the Percona cluster: every new table has a primary key, and no locking functions are used.
+
+### Local testing (XAMPP)
+
+Your local MySQL database (phpMyAdmin) is `gagan`. In the local `.env`, use `DB_CONNECTION=mysql`, `DB_DATABASE=gagan` and `GAGAN_SMS_DRIVER=log`, then run `php artisan migrate`. Login OTPs are written to `storage/logs/laravel.log` instead of being sent.

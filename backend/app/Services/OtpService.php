@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\RateLimiter;
 class OtpService
 {
     public const SENT = 'sent';
+
     public const TOO_SOON = 'too_soon';
+
     public const TOO_MANY = 'too_many';
 
     public function __construct(private SmsGateway $sms) {}

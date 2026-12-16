@@ -7,28 +7,42 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AuthProvider, LOGIN_REQUIRED, useAuth } from '@/lib/auth';
+import { LOCATION_REQUIRED, LocationProvider, useLocationGate } from '@/lib/location';
 import { useOpenIssueFromNotification } from '@/lib/notification-open';
-import { enablePush } from '@/lib/notifications';
+import { disablePush, enablePush } from '@/lib/notifications';
 import { SettingsProvider, useSettings } from '@/lib/settings';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function AppShell() {
   const { ready, theme, settings } = useSettings();
+  const auth = useAuth();
+  const location = useLocationGate();
   const [fontsLoaded] = useFonts({ Mukta_400Regular, Mukta_500Medium, Mukta_700Bold, TiroDevanagariHindi_400Regular });
-  const loaded = ready && fontsLoaded;
-  useOpenIssueFromNotification(loaded);
+
+  const loaded = ready && fontsLoaded && auth.ready && location.status !== 'checking';
+  // Android: the app opens only after login and with location allowed. iPhone: always open.
+  const loggedIn = !LOGIN_REQUIRED || !!auth.token;
+  const located = !LOCATION_REQUIRED || location.status === 'granted';
+  const open = loggedIn && located;
+
+  useOpenIssueFromNotification(loaded && open);
 
   useEffect(() => {
     if (loaded) SplashScreen.hideAsync().catch(() => {});
   }, [loaded]);
 
-  // Register for "new issue" notifications (asks permission the first time only).
+  // Every start: count this install (city from the connection), and register for "new issue"
+  // notifications if they are switched on (asks permission the first time only).
   useEffect(() => {
-    if (!ready || !settings.notifications || Platform.OS === 'web') return;
-    const timer = setTimeout(() => enablePush(settings.lang).catch(() => {}), 2500);
+    if (!loaded || !open || Platform.OS === 'web') return;
+    const timer = setTimeout(() => {
+      if (settings.notifications) enablePush(settings.lang, auth.token).catch(() => {});
+      else disablePush(settings.lang, auth.token).catch(() => {});
+    }, 2500);
     return () => clearTimeout(timer);
-  }, [ready, settings.notifications, settings.lang]);
+  }, [loaded, open, settings.notifications, settings.lang, auth.token]);
 
   if (!loaded) return null;
 
@@ -36,10 +50,14 @@ function AppShell() {
     <>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg }, animation: 'slide_from_right' }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="issue/[id]" options={{ animation: 'fade', contentStyle: { backgroundColor: theme.readerBg } }} />
-        <Stack.Screen name="bookmarks" />
-        <Stack.Screen name="settings" />
+        <Stack.Protected guard={open}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="issue/[id]" options={{ animation: 'fade', contentStyle: { backgroundColor: theme.readerBg } }} />
+          <Stack.Screen name="bookmarks" />
+        </Stack.Protected>
+        <Stack.Protected guard={!open}>
+          <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
+        </Stack.Protected>
       </Stack>
     </>
   );
@@ -49,7 +67,11 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SettingsProvider>
-        <AppShell />
+        <AuthProvider>
+          <LocationProvider>
+            <AppShell />
+          </LocationProvider>
+        </AuthProvider>
       </SettingsProvider>
     </SafeAreaProvider>
   );

@@ -4,15 +4,45 @@ React Native app built with **Expo SDK 58** and Expo Router. It reads issues fro
 
 ## What's inside
 
+The bottom menu has four tabs: **Home · Form · Institutions · Profile**. Every tab's top bar shows the ICCR logo on the left and the State Emblem (Ministry of External Affairs) on the right. Tapping a logo opens that website in the phone's browser.
+
 | Screen | What it does |
 | --- | --- |
-| Shelf (`src/app/index.tsx`) | Latest issue, "continue reading", search, filters for year, volume and special issues, and the cover grid (2 columns on phones, up to 5 on tablets). Works offline using the last saved list. |
+| Home (`src/app/(tabs)/index.tsx`) | Latest issue, "continue reading", search, filters for year, volume and special issues, and the cover grid (2 columns on phones, up to 5 on tablets). Works offline using the last saved list. |
+| Form (`src/app/(tabs)/form.tsx`) | The Hindi scholars' information form, rebuilt as native screens. It talks to `gaganchal_form/api/` and follows the same rules as the website: e-mail OTP after a CAPTCHA, the same fields and checks, up to N attachments (PDF/JPG/PNG), and the duplicate rules. It returns the Registration ID. |
+| Institutions (`src/app/(tabs)/institutions.tsx`) | Hindi institutions from Admin → Institutions, with search, category chips, and website / e-mail / call / map buttons. Works offline. |
+| Profile (`src/app/(tabs)/profile.tsx`) | Account (Android), bookmarks, 4 looks, Hindi/English, new-issue alerts, about, log out, delete account. |
 | Reader (`src/app/issue/[id].tsx`) | Page-turn reader: one page on phones, two-page spread on tablets and in landscape. Swipe or tap the sides to turn, tap the middle for the bars, double-tap to zoom (pinch and pan). Grid of all pages, bookmarks, and it remembers your page. |
 | Bookmarks (`src/app/bookmarks.tsx`) | Saved pages across all issues. |
-| Settings (`src/app/settings.tsx`) | 4 looks (Heritage, Minimal, Festive, ICCR), Hindi/English, new-issue alerts, about. |
+| Welcome (`src/app/welcome.tsx`) | **Android only.** Login with Google or a mobile OTP, then the location permission (with an explanation first). The app stays on this screen until both are done. If location is refused for good, it offers **Open settings**; if the phone's GPS is off, it offers **Turn on location**. |
+
+**Android vs iPhone:** Android readers must log in and allow location (`LOGIN_REQUIRED` / `LOCATION_REQUIRED` in `src/lib/auth.tsx` and `src/lib/location.tsx`). iPhone readers are never asked for either, so the app keeps to Apple's rules (no forced login, no Sign in with Apple needed). The server counts their installs and notes the city from the connection.
 
 - The page-turn engine is [StPageFlip](https://github.com/Nodlik/StPageFlip) (MIT licence). It runs inside a WebView: see `src/reader/reader-html.ts`. Only the pages near the current one are downloaded.
-- The API address is in `app.json` → `expo.extra.apiUrl` (default `https://iccr.gov.in/gagananchal-app/api/v1`).
+- Addresses are in `app.json` → `expo.extra`: `apiUrl` (default `https://iccr.gov.in/gagananchal-app/api/v1`), `formApiUrl` (`https://iccr.gov.in/gaganchal_form/api/`), `iccrUrl`, `meaUrl`, `privacyUrl`, `accountDeletionUrl`, `googleWebClientId`.
+- Location is read only while the app is open, never in the background. Background location is removed from the Android manifest.
+
+## Google login setup (Android)
+
+1. In Google Cloud (ICCR's account): **APIs & Services → OAuth consent screen**. Set it up as *External* with the app name, ICCR logo, support e-mail and privacy policy link.
+2. **Credentials → Create OAuth client ID → Web application**. Copy its client ID into **both**:
+   - `app/app.json` → `expo.extra.googleWebClientId`
+   - the server `.env` → `GAGAN_GOOGLE_CLIENT_IDS`
+3. **Credentials → Create OAuth client ID → Android**, package `in.gov.iccr.gagananchal`, once for each SHA-1:
+   - the EAS key: `npx eas-cli@latest credentials -p android` → *Keystore* shows the SHA-1;
+   - Google Play's app-signing key: Play Console → *Test and release → App integrity → App signing key certificate*.
+
+   The Android client IDs are not typed anywhere. Google only checks that they exist.
+4. Build again (`eas build`). While `googleWebClientId` is empty, the Google button is hidden and mobile OTP still works.
+
+## Google Play checklist for version 1.1
+
+- **App access:** login is required. Give the reviewer test number and OTP (`GAGAN_TEST_PHONE` / `GAGAN_TEST_OTP` on the server).
+- **Data safety:** collected: name, e-mail, phone number, precise location, approximate location, app interactions (install). Purpose: app functionality and analytics. Not shared, and deletion can be requested.
+- **Account deletion URL:** `https://iccr.gov.in/gagananchal-app/account-deletion`. Deletion is also available in the app (Profile → Delete my account).
+- **Location permission:** foreground only. The app shows its own explanation screen before Android's permission prompt.
+- **Privacy policy:** must mention the login data and location collected by the app.
+
 
 ## Run it on your phone while developing
 

@@ -97,18 +97,32 @@ export async function fetchIssue(id: number): Promise<Loaded<IssueDetail>> {
   }
 }
 
-export async function registerDevice(pushToken: string, platform: string, locale: string): Promise<void> {
-  await fetch(`${API_URL}/devices`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ push_token: pushToken, platform, locale }),
-  });
-}
+export type Institution = {
+  id: number;
+  name: string;
+  name_hi: string | null;
+  category: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  address: string | null;
+  website: string | null;
+  email: string | null;
+  phone: string | null;
+  description: string | null;
+};
 
-export async function unregisterDevice(pushToken: string): Promise<void> {
-  await fetch(`${API_URL}/devices`, {
-    method: 'DELETE',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ push_token: pushToken }),
-  });
+const INSTITUTIONS_KEY = 'cache:institutions:v1';
+
+/** Hindi institutions for the Institutions tab. Saved on the phone so the list works offline. */
+export async function fetchInstitutions(): Promise<Loaded<Institution[]>> {
+  try {
+    const res = await getJson<{ data: Institution[] }>('/institutions');
+    AsyncStorage.setItem(INSTITUTIONS_KEY, JSON.stringify(res.data)).catch(() => {});
+    return { data: res.data, fromCache: false };
+  } catch (e) {
+    const raw = await AsyncStorage.getItem(INSTITUTIONS_KEY).catch(() => null);
+    if (raw) return { data: JSON.parse(raw) as Institution[], fromCache: true };
+    throw e;
+  }
 }

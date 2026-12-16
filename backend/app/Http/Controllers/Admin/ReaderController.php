@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AppUser;
 use App\Models\Device;
+use App\Models\OtpCode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -96,7 +97,7 @@ class ReaderController extends Controller
         DB::transaction(function () use ($reader) {
             $reader->tokens()->delete();
             if ($reader->phone) {
-                \App\Models\OtpCode::where('phone', $reader->phone)->delete();
+                OtpCode::where('phone', $reader->phone)->delete();
             }
             $reader->delete();
         });

@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\AppUser;
 use App\Models\Device;
 use App\Models\Institution;
+use App\Models\Issue;
 use App\Models\OtpCode;
+use App\Services\PushNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -228,8 +230,8 @@ class AppUserApiTest extends TestCase
         Device::create(['install_id' => self::INSTALL, 'platform' => 'ios']);
         Device::create(['install_id' => self::INSTALL.'x', 'platform' => 'android', 'push_token' => 'ExponentPushToken[ok]']);
         Http::fake(['exp.host/*' => Http::response(['data' => [['status' => 'ok']]])]);
-        $issue = \App\Models\Issue::create(['title' => 'T', 'status' => 'published']);
-        $r = app(\App\Services\PushNotifier::class)->newIssue($issue);
+        $issue = Issue::create(['title' => 'T', 'status' => 'published']);
+        $r = app(PushNotifier::class)->newIssue($issue);
         $this->assertSame(1, $r['sent']);
         Http::assertSent(fn ($req) => count($req->data()) === 1 && $req->data()[0]['to'] === 'ExponentPushToken[ok]');
     }
@@ -243,5 +245,17 @@ class AppUserApiTest extends TestCase
         $d = Device::first();
         $this->assertSame('81.2.69.142', $d->ip);
         $this->assertSame(['London', 'England', 'United Kingdom', 'GB'], [$d->city, $d->state, $d->country, $d->country_code]);
+    }
+
+    public function test_gps_without_place_name_takes_city_from_connection(): void
+    {
+        config(['gagananchal.geoip_db' => base_path('tests/fixtures/GeoIP2-City-Test.mmdb')]);
+        $u = AppUser::create(['phone' => '919876543210', 'login_method' => 'phone']);
+        $token = $u->createToken('app')->plainTextToken;
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5', 'HTTP_X_FORWARDED_FOR' => '81.2.69.142'])
+            ->postJson('/api/v1/me/location', ['latitude' => 51.5, 'longitude' => -0.12], ['Authorization' => 'Bearer '.$token])->assertOk();
+        $u->refresh();
+        $this->assertSame(['gps', 'London', 'England', 'GB'], [$u->location_source, $u->city, $u->state, $u->country_code]);
+        $this->assertSame(51.5, $u->latitude);
     }
 }

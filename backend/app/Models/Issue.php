@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\Storage;
 class Issue extends Model
 {
     public const STATUS_DRAFT = 'draft';         // created, pages not converted yet
+
     public const STATUS_READY = 'ready';         // pages converted, not visible in the app
+
     public const STATUS_PUBLISHED = 'published'; // visible in the app
 
     protected $fillable = [

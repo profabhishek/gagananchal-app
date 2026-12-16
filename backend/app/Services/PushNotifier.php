@@ -40,6 +40,7 @@ class PushNotifier
                 foreach ($tickets as $index => $ticket) {
                     if (($ticket['status'] ?? null) === 'ok') {
                         $sent++;
+
                         continue;
                     }
                     $failed++;

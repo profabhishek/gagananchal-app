@@ -43,6 +43,12 @@ class MeController extends Controller
         ]);
         $user = $this->user($request);
         $clean = fn ($v) => ($v = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) $v))) === '' ? null : $v;
+        $ip = $locator->clientIp($request);
+
+        // The phone could not name the place (no geocoder): use the city of the connection instead.
+        if (! $clean($data['city'] ?? null) && ! $clean($data['state'] ?? null) && ($place = $locator->locate($ip))) {
+            $data = array_merge($data, array_filter($place));
+        }
 
         $user->update([
             'latitude' => round((float) $data['latitude'], 7),
@@ -54,7 +60,7 @@ class MeController extends Controller
             'country_code' => isset($data['country_code']) ? strtoupper($data['country_code']) : null,
             'location_source' => 'gps',
             'location_updated_at' => now(),
-            'ip' => $locator->clientIp($request),
+            'ip' => $ip,
             'last_seen_at' => now(),
         ]);
 

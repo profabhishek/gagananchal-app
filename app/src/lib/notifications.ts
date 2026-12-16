@@ -4,8 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { registerDevice, unregisterDevice } from './api';
-import { readJson, writeJson } from './storage';
+import { reportInstall } from './install';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -18,8 +17,6 @@ if (Platform.OS !== 'web') {
   });
 }
 
-const TOKEN_KEY = 'push:token:v1';
-
 function projectId(): string | undefined {
   return Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
 }
@@ -27,15 +24,20 @@ function projectId(): string | undefined {
 export type PushResult = 'enabled' | 'denied' | 'unavailable';
 
 /**
- * Asks permission (once), gets the Expo push token and registers it with the backend.
- * Safe to call on every app start: it does nothing visible if permission was already decided.
+ * Asks permission (once), gets the Expo push token and registers this install with it.
+ * Safe to call on every app start: nothing is shown if permission was already decided.
+ * Also reports the install when notifications can't be used, so every start is counted once.
  */
-export async function enablePush(locale: string): Promise<PushResult> {
-  if (Platform.OS === 'web' || !Device.isDevice || !projectId()) return 'unavailable';
+export async function enablePush(locale: string, token: string | null): Promise<PushResult> {
+  if (Platform.OS === 'web') return 'unavailable';
+  if (!Device.isDevice || !projectId()) {
+    await reportInstall({ locale, token }).catch(() => {});
+    return 'unavailable';
+  }
 
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'New issues',
+      name: locale === 'en' ? 'New issues' : 'नए अंक',
       importance: AndroidImportance.DEFAULT,
     });
   }
@@ -44,25 +46,25 @@ export async function enablePush(locale: string): Promise<PushResult> {
   if (status !== 'granted') {
     ({ status } = await Notifications.requestPermissionsAsync());
   }
-  if (status !== 'granted') return 'denied';
+  if (status !== 'granted') {
+    await reportInstall({ locale, token, pushToken: '' }).catch(() => {});
+    return 'denied';
+  }
 
   try {
-    const token = (await Notifications.getExpoPushTokenAsync({ projectId: projectId() })).data;
-    await registerDevice(token, Platform.OS, locale);
-    await writeJson(TOKEN_KEY, token);
+    const pushToken = (await Notifications.getExpoPushTokenAsync({ projectId: projectId() })).data;
+    await reportInstall({ locale, token, pushToken });
     return 'enabled';
   } catch {
-    // No internet or push not configured yet: try again on the next start.
+    // No internet or push not set up yet: count the start anyway, try the token again next time.
+    await reportInstall({ locale, token }).catch(() => {});
     return 'unavailable';
   }
 }
 
-export async function disablePush(): Promise<void> {
-  const token = await readJson<string | null>(TOKEN_KEY, null);
-  if (token) {
-    await unregisterDevice(token).catch(() => {});
-    await writeJson(TOKEN_KEY, null);
-  }
+/** Notifications switched off in the app: the server stops sending to this install. */
+export async function disablePush(locale: string, token: string | null): Promise<void> {
+  await reportInstall({ locale, token, pushToken: '' }).catch(() => {});
 }
 
 /** Issue id carried by a tapped notification, if any. */

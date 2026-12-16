@@ -36,7 +36,7 @@ class SmsGateway
         $c = config('gagananchal.sms.nic');
         foreach (['username', 'pin', 'sender_id', 'dlt_entity_id', 'dlt_template_id'] as $key) {
             if (empty($c[$key])) {
-                throw new RuntimeException("NIC SMS is not configured: set NIC_SMS_".strtoupper($key)." in .env");
+                throw new RuntimeException('NIC SMS is not configured: set NIC_SMS_'.strtoupper($key).' in .env');
             }
         }
 

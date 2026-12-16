@@ -12,11 +12,10 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BookmarkIcon, ChevronDown, CloseIcon, SearchIcon, SettingsIcon } from '@/components/icons';
+import { BrandBar } from '@/components/brand-bar';
+import { ChevronDown, CloseIcon, SearchIcon } from '@/components/icons';
 import { IssueCover } from '@/components/issue-cover';
-import { OrnamentBand } from '@/components/ornament';
 import { PickerSheet } from '@/components/picker-sheet';
 import { fetchIssues, readCachedIssues, type Issue } from '@/lib/api';
 import { issueHeading, issueSubheading } from '@/lib/i18n';
@@ -29,7 +28,6 @@ const GAP = 16;
 
 export default function ShelfScreen() {
   const { theme, t, lang } = useSettings();
-  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
   const [issues, setIssues] = useState<Issue[] | null>(null);
@@ -113,21 +111,12 @@ export default function ShelfScreen() {
 
   const header = (
     <View>
-      <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.brand, { color: theme.primary, fontFamily: theme.titleFont }]}>गगनांचल</Text>
-          <Text style={[styles.tagline, { color: theme.muted }]}>{t('tagline')}</Text>
-        </View>
-        <IconButton label={t('bookmarks')} onPress={() => router.push('/bookmarks')}>
-          <BookmarkIcon color={theme.ink} />
-        </IconButton>
-        <IconButton label={t('settings')} onPress={() => router.push('/settings')}>
-          <SettingsIcon color={theme.ink} />
-        </IconButton>
-      </View>
-      <View style={{ paddingHorizontal: H_PAD }}>
-        <OrnamentBand theme={theme} />
-      </View>
+      <BrandBar>
+        <Text style={[styles.brand, { color: theme.primary, fontFamily: theme.titleFont }]}>गगनांचल</Text>
+        <Text style={[styles.tagline, { color: theme.muted }]} numberOfLines={1}>
+          {t('tagline')}
+        </Text>
+      </BrandBar>
 
       {offline && (
         <View style={[styles.notice, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -261,7 +250,7 @@ export default function ShelfScreen() {
         numColumns={columns}
         ListHeaderComponent={header}
         columnWrapperStyle={columns > 1 ? { gap: GAP, paddingHorizontal: H_PAD } : undefined}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 22 }}
+        contentContainerStyle={{ paddingBottom: 32, gap: 22 }}
         renderItem={({ item }) => {
           const p = progress[String(item.id)];
           return <IssueCover issue={item} width={cardWidth} onPress={() => open(item.id)} progress={p ? p.page / p.total : undefined} />;
@@ -305,14 +294,6 @@ function findLastRead(progress: Record<string, Progress>, issues: Issue[] | null
   return null;
 }
 
-function IconButton({ children, onPress, label }: { children: React.ReactNode; onPress: () => void; label: string }) {
-  return (
-    <Pressable onPress={onPress} hitSlop={8} style={styles.iconBtn} accessibilityRole="button" accessibilityLabel={label}>
-      {children}
-    </Pressable>
-  );
-}
-
 function Chip({ label, active, onPress, dropdown }: { label: string; active: boolean; onPress: () => void; dropdown?: boolean }) {
   const { theme } = useSettings();
   return (
@@ -333,10 +314,8 @@ function Chip({ label, active, onPress, dropdown }: { label: string; active: boo
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: H_PAD, paddingBottom: 6 },
-  brand: { fontSize: 38, lineHeight: 56 },
-  tagline: { fontFamily: FONTS.body, fontSize: 13.5, marginTop: -6 },
-  iconBtn: { padding: 8, marginLeft: 4 },
+  brand: { fontSize: 34, lineHeight: 50, textAlign: 'center' },
+  tagline: { fontFamily: FONTS.body, fontSize: 13, marginTop: -6, textAlign: 'center' },
   notice: { marginHorizontal: H_PAD, marginTop: 12, padding: 10, borderRadius: 8, borderWidth: 1 },
   continueCard: { flexDirection: 'row', gap: 14, alignItems: 'center', marginHorizontal: H_PAD, marginTop: 16, padding: 12, borderWidth: 1 },
   continueThumb: { width: 52, height: 68, borderRadius: 4 },
