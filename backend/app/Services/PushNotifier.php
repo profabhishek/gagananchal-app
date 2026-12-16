@@ -25,7 +25,7 @@ class PushNotifier
         $failed = 0;
 
         try {
-            Device::query()->select(['id', 'push_token', 'locale'])->chunkById(100, function ($devices) use ($issue, &$sent, &$failed) {
+            Device::query()->whereNotNull('push_token')->select(['id', 'push_token', 'locale'])->chunkById(100, function ($devices) use ($issue, &$sent, &$failed) {
                 $messages = $devices->map(fn (Device $d) => [
                     'to' => $d->push_token,
                     'sound' => 'default',

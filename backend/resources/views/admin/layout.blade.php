@@ -6,7 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
     <title>@yield('title', 'Admin') · Gagananchal App</title>
-    <link rel="stylesheet" href="{{ asset('admin-assets/admin.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('admin-assets/admin.css') }}?v=2">
 </head>
 <body>
 <header class="topbar">
@@ -14,6 +14,8 @@
     <nav>
         <a href="{{ route('admin.issues.index') }}" @class(['active' => request()->routeIs('admin.issues.*')])>Issues</a>
         <a href="{{ route('admin.import') }}" @class(['active' => request()->routeIs('admin.import')])>Import from website</a>
+        <a href="{{ route('admin.readers.index') }}" @class(['active' => request()->routeIs('admin.readers.*')])>Readers</a>
+        <a href="{{ route('admin.institutions.index') }}" @class(['active' => request()->routeIs('admin.institutions.*')])>Institutions</a>
     </nav>
     <form method="post" action="{{ route('admin.logout') }}">
         @csrf

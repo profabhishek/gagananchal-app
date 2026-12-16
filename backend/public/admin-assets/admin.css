@@ -51,7 +51,7 @@ h2 { font-size: 18px; margin: 0 0 12px; color: var(--navy); }
 .btn.gold, button.gold { background: var(--gold); color: #fff; border-color: var(--gold); }
 .btn.danger, button.danger { background: #fff; color: var(--bad); border-color: #e5bcbc; }
 button:disabled { opacity: .5; cursor: not-allowed; }
-input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=search], select {
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea {
   font: inherit; padding: 9px 11px; border: 1px solid #cfc8b8; border-radius: 8px; background: #fff; width: 100%;
 }
 label { font-weight: 600; font-size: 13px; color: #44444a; display: block; margin-bottom: 4px; }
@@ -86,3 +86,7 @@ td.thumb .ph { width: 46px; height: 62px; border-radius: 4px; background: #eee8d
 .login .sub { text-align: center; }
 .muted { color: var(--muted); }
 .mt { margin-top: 14px; }
+
+textarea { font: inherit; resize: vertical; }
+.stat small { font-size: 12px; font-weight: 400; }
+code { background: #fbf9f4; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
