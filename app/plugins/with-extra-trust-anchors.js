@@ -55,10 +55,15 @@ module.exports = function withExtraTrustAnchors(config, props = {}) {
 
       const names = certificates.map((file) => {
         const src = path.resolve(projectRoot, file);
-        const pem = fs.readFileSync(src, 'utf8');
-        if (!pem.includes('-----BEGIN CERTIFICATE-----')) {
+        // Keep only the BEGIN/END blocks. Some CAs (SSL.com) put "Subject:"/"Issuer:" text lines
+        // above the certificate; OpenSSL ignores them but Android does not, and then silently
+        // trusts nothing from this file ("Trust anchor for certification path not found").
+        const blocks = fs.readFileSync(src, 'utf8')
+          .match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
+        if (!blocks) {
           throw new Error(`with-extra-trust-anchors: ${file} is not a PEM certificate`);
         }
+        const pem = blocks.map((b) => b.replace(/\r\n/g, '\n')).join('\n') + '\n';
         const name = rawName(file);
         fs.writeFileSync(path.join(rawDir, `${name}.pem`), pem);
         return name;
