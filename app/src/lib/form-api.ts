@@ -81,14 +81,14 @@ export function humanBytes(n: number): string {
 export const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
 
 /** Same mobile rules as the portal (validation.php check_mobile). Returns the national digits or null. */
-export function checkMobile(country: Country | undefined, input: string): string | null {
+export function checkMobile(country: Country | undefined, input: string, allowRepeated = false): string | null {
   if (!country) return null;
   let d = input.replace(/[\s\-().]/g, '');
   if (!/^\+?\d+$/.test(d)) return null;
   d = d.replace(/^\+/, '');
   if (d.length > country.max && d.startsWith(String(country.code))) d = d.slice(String(country.code).length);
   if (d.length > country.min && d[0] === '0') d = d.replace(/^0+/, '');
-  if (country.iso === 'IN') return /^[6-9]\d{9}$/.test(d) && !/^(\d)\1{9}$/.test(d) ? d : null;
+  if (country.iso === 'IN') return /^[6-9]\d{9}$/.test(d) && (allowRepeated || !/^(\d)\1{9}$/.test(d)) ? d : null;
   const lo = Math.max(4, country.min);
   const hi = Math.min(14, Math.max(country.max, lo));
   if (d.length < lo || d.length > hi || String(country.code).length + d.length > 15 || /^(\d)\1+$/.test(d)) return null;

@@ -61,7 +61,7 @@ export function LoginForm({ title, intro }: { title: string; intro: string }) {
   const mail = email.trim().toLowerCase();
 
   const send = async () => {
-    const number = checkMobile(country, phone);
+    const number = checkMobile(country, phone, true); // the reviewers' test number can be 9999999999; the OTP proves the rest
     if (method === 'phone' && !number) {
       setError(t(iso === 'IN' ? 'invalidMobile' : 'mobileLength'));
       return;
@@ -94,7 +94,7 @@ export function LoginForm({ title, intro }: { title: string; intro: string }) {
     setBusy('verify');
     setError(null);
     try {
-      const number = checkMobile(country, phone);
+      const number = checkMobile(country, phone, true); // the reviewers' test number can be 9999999999; the OTP proves the rest
       if (bySms) await auth.verifyOtp(number ?? '', iso, code);
       else await auth.verifyEmailOtp(mail, code, method === 'phone' && number ? { phone: number, country: iso } : undefined);
     } catch (e) {
