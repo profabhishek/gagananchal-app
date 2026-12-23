@@ -61,6 +61,7 @@
           "color": "#7A1F2B"
         }
       ],
+      "./plugins/with-adi-registration",
       [
         "./plugins/with-extra-trust-anchors",
         {
