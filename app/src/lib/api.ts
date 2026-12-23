@@ -2,8 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { API_URL } from './config';
 
+export type SmritiKey = 'videshi_kalam' | 'videshi_nanhi_kalam' | 'pravasi_kalam' | 'atal_kavita';
+
 export type Issue = {
   id: number;
+  section?: SmritiKey | null;
+  author?: string | null;
   title: string;
   title_hi: string | null;
   volume: number | null;
@@ -15,6 +19,9 @@ export type Issue = {
   page_count: number;
   cover: string | null;
   pdf_url: string | null;
+  share_url?: string;
+  likes?: number;
+  comments?: number;
   updated_at: string | null;
 };
 
@@ -123,6 +130,29 @@ export async function fetchInstitutions(): Promise<Loaded<Institution[]>> {
   } catch (e) {
     const raw = await AsyncStorage.getItem(INSTITUTIONS_KEY).catch(() => null);
     if (raw) return { data: JSON.parse(raw) as Institution[], fromCache: true };
+    throw e;
+  }
+}
+
+const SMRITI_KEY = 'cache:smriti:v1';
+
+/** Published "Smriti Ke Sandarbh Se" entries of all four categories. Saved on the phone. */
+export async function fetchSmriti(): Promise<Loaded<Issue[]>> {
+  try {
+    const all: Issue[] = [];
+    let page = 1;
+    let last = 1;
+    do {
+      const res = await getJson<{ data: Issue[]; meta: { last_page: number } }>(`/issues?section=smriti&per_page=100&page=${page}`);
+      all.push(...res.data);
+      last = res.meta.last_page;
+      page++;
+    } while (page <= last && page <= 20);
+    AsyncStorage.setItem(SMRITI_KEY, JSON.stringify(all)).catch(() => {});
+    return { data: all, fromCache: false };
+  } catch (e) {
+    const raw = await AsyncStorage.getItem(SMRITI_KEY).catch(() => null);
+    if (raw) return { data: JSON.parse(raw) as Issue[], fromCache: true };
     throw e;
   }
 }

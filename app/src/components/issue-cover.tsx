@@ -36,7 +36,12 @@ export function IssueCover({ issue, width, onPress, progress }: { issue: Issue; 
       <Text style={[styles.title, { color: theme.ink }]} numberOfLines={2}>
         {issueHeading(issue, lang)}
       </Text>
-      {!!issueSubheading(issue, lang) && (
+      {!!issue.author && (
+        <Text style={[styles.sub, { color: theme.muted }]} numberOfLines={1}>
+          {issue.author}
+        </Text>
+      )}
+      {!issue.section && !!issueSubheading(issue, lang) && (
         <Text style={[styles.sub, { color: theme.muted }]} numberOfLines={1}>
           {issueSubheading(issue, lang)}
         </Text>

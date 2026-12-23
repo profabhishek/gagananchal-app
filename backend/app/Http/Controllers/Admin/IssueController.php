@@ -9,6 +9,7 @@ use App\Support\IssueTitleParser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class IssueController extends Controller
@@ -19,9 +20,16 @@ class IssueController extends Controller
             'status' => ['nullable', 'in:draft,ready,published'],
             'year' => ['nullable', 'integer'],
             'q' => ['nullable', 'string', 'max:100'],
+            'section' => ['nullable', Rule::in(['smriti', ...array_keys(Issue::SMRITI)])],
         ]);
+        $section = $filters['section'] ?? null;
+        $inSection = fn ($q) => match ($section) {
+            null => $q->journal(),
+            'smriti' => $q->whereNotNull('section'),
+            default => $q->where('section', $section),
+        };
 
-        $issues = Issue::query()
+        $issues = $inSection(Issue::query())->withCount(['likes', 'comments'])
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             ->when($filters['year'] ?? null, fn ($q, $y) => $q->where('year', $y))
             ->when($filters['q'] ?? null, fn ($q, $term) => $q->where('title', 'like', '%'.addcslashes($term, '%_\\').'%'))
@@ -32,21 +40,24 @@ class IssueController extends Controller
         return view('admin.issues.index', [
             'issues' => $issues,
             'filters' => $filters,
-            'years' => Issue::whereNotNull('year')->distinct()->orderByDesc('year')->pluck('year'),
-            'counts' => Issue::selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status'),
+            'years' => $inSection(Issue::query())->whereNotNull('year')->distinct()->orderByDesc('year')->pluck('year'),
+            'counts' => $inSection(Issue::query())->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status'),
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('admin.issues.form', ['issue' => new Issue]);
+        $section = $request->query('section');
+        $section = is_string($section) && isset(Issue::SMRITI[$section]) ? $section : ($section ? array_key_first(Issue::SMRITI) : null);
+
+        return view('admin.issues.form', ['issue' => new Issue(['section' => $section])]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $issue = Issue::create($this->validated($request));
 
-        return redirect()->route('admin.issues.edit', $issue)
+        return redirect()->route('admin.issues.edit', array_filter(['issue' => $issue, 'section' => $issue->section]))
             ->with('status', 'Issue saved. Now choose the PDF below to convert its pages.');
     }
 
@@ -67,7 +78,7 @@ class IssueController extends Controller
         Storage::disk('issues')->deleteDirectory($issue->folder());
         $issue->delete();
 
-        return redirect()->route('admin.issues.index')->with('status', "Deleted \"{$issue->title}\".");
+        return redirect()->route('admin.issues.index', $issue->isSmriti() ? ['section' => 'smriti'] : [])->with('status', "Deleted \"{$issue->title}\".");
     }
 
     public function publish(Request $request, Issue $issue, PushNotifier $push): RedirectResponse
@@ -100,6 +111,8 @@ class IssueController extends Controller
     private function validated(Request $request, ?Issue $issue = null): array
     {
         $data = $request->validate([
+            'section' => ['nullable', Rule::in(array_keys(Issue::SMRITI))],
+            'author' => ['nullable', 'string', 'max:150'],
             'title' => ['required', 'string', 'max:255'],
             'title_hi' => ['nullable', 'string', 'max:255'],
             'volume' => ['nullable', 'integer', 'between:1,999'],
@@ -111,6 +124,7 @@ class IssueController extends Controller
             'sort_order' => ['nullable', 'integer', 'min:0'],
         ]);
 
+        $data['section'] = $data['section'] ?? null;
         $data['is_special'] = $request->boolean('is_special');
         if (empty($data['sort_order'])) {
             $data['sort_order'] = IssueTitleParser::sortKey($data['year'] ?? null, $data['period'] ?? null, $data['released_on'] ?? null);

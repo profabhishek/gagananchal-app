@@ -5,8 +5,8 @@
 <div class="row" style="margin-bottom:16px">
     <div>
         <h1>Readers</h1>
-        <p class="sub" style="margin:0">Readers who logged in on Android (Google or mobile OTP) and where they are.
-            iPhone readers do not log in; see <a href="{{ route('admin.readers.installs') }}">All installs</a> for them.</p>
+        <p class="sub" style="margin:0">Readers who logged in, and where they are. Android readers always log in and share their location.
+            iPhone readers log in only to like, comment or send an entry; see <a href="{{ route('admin.readers.installs') }}">All installs</a> for everyone.</p>
     </div>
     <div class="spacer"></div>
     <a class="btn" href="{{ route('admin.readers.installs') }}">All installs</a>
@@ -17,6 +17,7 @@
     <div class="stat"><b>{{ number_format($stats['users']) }}</b>Logged-in readers</div>
     <div class="stat"><b>{{ number_format($stats['google']) }}</b>via Google</div>
     <div class="stat"><b>{{ number_format($stats['phone']) }}</b>via mobile OTP</div>
+    <div class="stat"><b>{{ number_format($stats['email']) }}</b>via e-mail OTP</div>
     <div class="stat"><b>{{ number_format($stats['gps']) }}</b>with GPS location</div>
     <div class="stat"><b>{{ number_format($stats['installs']) }}</b>App installs <small class="muted">({{ $stats['android'] }} Android · {{ $stats['ios'] }} iPhone)</small></div>
     <div class="stat"><b>{{ number_format($stats['push']) }}</b>Notifications on</div>
@@ -48,6 +49,7 @@
             <option value="">Any login</option>
             <option value="google" @selected($filters['login'] === 'google')>Google</option>
             <option value="phone" @selected($filters['login'] === 'phone')>Mobile OTP</option>
+            <option value="email" @selected($filters['login'] === 'email')>E-mail OTP</option>
         </select>
     </div>
     <div style="flex:1;min-width:130px">
@@ -60,6 +62,12 @@
         <select name="state">
             <option value="">All states</option>
             @foreach ($states as $s)<option value="{{ $s }}" @selected($filters['state'] === $s)>{{ $s }}</option>@endforeach
+        </select>
+    </div>
+    <div style="flex:1;min-width:130px">
+        <select name="city">
+            <option value="">All cities</option>
+            @foreach ($cities as $c)<option value="{{ $c }}" @selected($filters['city'] === $c)>{{ $c }}</option>@endforeach
         </select>
     </div>
     <div style="flex:1;min-width:150px">
@@ -83,9 +91,9 @@
                 <td>
                     <b>{{ $u->name ?: '—' }}</b>
                     @if ($u->email)<div class="muted">{{ $u->email }}</div>@endif
-                    @if ($u->phone)<div class="muted">{{ $u->displayPhone() }}</div>@endif
+                    @if ($u->displayPhone())<div class="muted">{{ $u->displayPhone() }}@if (! $u->phone) <small>(not verified)</small>@endif</div>@endif
                 </td>
-                <td><span class="badge {{ $u->login_method === 'google' ? 'ready' : 'published' }}">{{ $u->login_method === 'google' ? 'Google' : 'Mobile OTP' }}</span></td>
+                <td><span class="badge {{ $u->login_method === 'google' ? 'ready' : 'published' }}">{{ $u->loginLabel() }}</span></td>
                 <td>
                     {{ $u->locationLabel() }}
                     <div class="muted" style="font-size:12px">

@@ -4,11 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppUser;
-use App\Models\OtpCode;
 use App\Services\IpLocator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /** The logged-in reader: profile, location and account deletion. */
 class MeController extends Controller
@@ -71,13 +69,7 @@ class MeController extends Controller
     public function destroy(Request $request): JsonResponse
     {
         $user = $this->user($request);
-        DB::transaction(function () use ($user) {
-            $user->tokens()->delete();
-            if ($user->phone) {
-                OtpCode::where('phone', $user->phone)->delete();
-            }
-            $user->delete(); // installs stay as anonymous counts (app_user_id becomes null)
-        });
+        $user->erase(); // installs stay as anonymous counts (app_user_id becomes null)
 
         return response()->json(['ok' => true]);
     }

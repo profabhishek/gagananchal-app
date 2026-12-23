@@ -90,3 +90,12 @@ td.thumb .ph { width: 46px; height: 62px; border-radius: 4px; background: #eee8d
 textarea { font: inherit; resize: vertical; }
 .stat small { font-size: 12px; font-weight: 400; }
 code { background: #fbf9f4; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
+.topbar { height: auto; min-height: 58px; flex-wrap: wrap; }
+.topbar nav { flex-wrap: wrap; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.tabs a { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; text-decoration: none; font-weight: 600; font-size: 13.5px; }
+.tabs a.active { background: var(--navy); border-color: var(--navy); color: #fff; }
+button.small, .btn.small { padding: 3px 10px; font-size: 12.5px; }
+.badge.bad { background: #fbeaea; color: var(--bad); }
+.entry-text { white-space: pre-wrap; font-size: 16.5px; line-height: 1.8; overflow-wrap: anywhere; }
+.comment-text { white-space: pre-wrap; overflow-wrap: anywhere; }

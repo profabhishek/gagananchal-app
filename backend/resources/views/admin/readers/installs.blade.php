@@ -47,7 +47,7 @@
                 <td>{{ $d->platform === 'ios' ? 'iPhone' : 'Android' }} <span class="muted">{{ $d->app_version }}</span></td>
                 <td>{{ $d->locationLabel() }}</td>
                 <td>{{ $d->appUser ? ($d->appUser->name ?: ($d->appUser->email ?: $d->appUser->displayPhone())) : '—' }}</td>
-                <td>{{ $d->push_token ? 'On' : 'Off' }}</td>
+                <td>@if ($d->push_token)On <form method="post" action="{{ route('admin.notifications.test', $d) }}" style="display:inline">@csrf<button type="submit" class="small">Send test</button></form>@else Off @endif</td>
                 <td>{{ ($d->first_seen_at ?? $d->created_at)?->timezone('Asia/Kolkata')->format('d M Y') }}</td>
                 <td>{{ $d->last_seen_at?->timezone('Asia/Kolkata')->format('d M Y, h:i A') ?? '—' }}</td>
             </tr>

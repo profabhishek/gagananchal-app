@@ -44,3 +44,8 @@ example
 
 # Public CA certificates bundled into the app (not private keys)
 !certs/*.pem
+
+# Private Firebase / Google keys must never reach GitHub (google-services.json is not private)
+*firebase-adminsdk*.json
+*service-account*.json
+*service_account*.json

@@ -41,7 +41,7 @@ class SmsGateway
         }
 
         try {
-            $response = Http::timeout($c['timeout'])->get($c['endpoint'], [
+            $fields = array_filter([
                 'username' => $c['username'],
                 'pin' => $c['pin'],
                 'message' => $message,
@@ -49,7 +49,12 @@ class SmsGateway
                 'signature' => $c['sender_id'],
                 'dlt_entity_id' => $c['dlt_entity_id'],
                 'dlt_template_id' => $c['dlt_template_id'],
+                'msgType' => $c['msg_type'] ?? null,
             ]);
+            $http = Http::timeout($c['timeout']);
+            $response = strtolower((string) ($c['method'] ?? 'get')) === 'post'
+                ? $http->asMultipart()->post($c['endpoint'], $fields)
+                : $http->get($c['endpoint'], $fields);
         } catch (Throwable $e) {
             Log::error('NIC SMS request failed: '.$e->getMessage());
             throw new RuntimeException('SMS gateway not reachable', previous: $e);

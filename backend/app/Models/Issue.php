@@ -15,8 +15,16 @@ class Issue extends Model
 
     public const STATUS_PUBLISHED = 'published'; // visible in the app
 
+    /** The four categories of "Smriti Ke Sandarbh Se": key => [Hindi, English]. A null section is a normal issue. */
+    public const SMRITI = [
+        'videshi_kalam' => ['विदेशी क़लम से', 'Videshi Kalam Se'],
+        'videshi_nanhi_kalam' => ['विदेशी नन्ही क़लम से', 'Videshi Nanhi Kalam Se'],
+        'pravasi_kalam' => ['प्रवासी की क़लम से', 'Pravasi Ke Kalam Se'],
+        'atal_kavita' => ['अटल बिहारी वाजपेयी जी की कविताओं का पुनर्मुद्रण', 'Atal Bihari Vajpayee Ji Ki Kavitaon Ka Punarmudran'],
+    ];
+
     protected $fillable = [
-        'title', 'title_hi', 'volume', 'issue_no', 'period', 'year', 'is_special',
+        'section', 'author', 'title', 'title_hi', 'volume', 'issue_no', 'period', 'year', 'is_special',
         'released_on', 'source_url', 'cover_path', 'page_count', 'status', 'sort_order', 'published_at',
     ];
 
@@ -36,6 +44,27 @@ class Issue extends Model
     public function pages(): HasMany
     {
         return $this->hasMany(IssuePage::class)->orderBy('page_no');
+    }
+
+    public function likes(): HasMany
+    {
+        return $this->hasMany(IssueLike::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(IssueComment::class);
+    }
+
+    public function isSmriti(): bool
+    {
+        return $this->section !== null;
+    }
+
+    /** Gagananchal issues only (not the Smriti entries). */
+    public function scopeJournal(Builder $query): Builder
+    {
+        return $query->whereNull('section');
     }
 
     public function scopePublished(Builder $query): Builder

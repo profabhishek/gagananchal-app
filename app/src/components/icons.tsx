@@ -135,3 +135,38 @@ export const LocationIcon = ({ size = 64, color }: P) => (
     <Circle cx={12} cy={9.5} r={2.6} stroke={color} strokeWidth={1.6} />
   </Svg>
 );
+
+export const HeartIcon = ({ size = 24, color, filled }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M12 20.2S3.8 15.3 3.8 9.4A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.2 2.8c0 5.9-8.2 10.8-8.2 10.8z" stroke={color} strokeWidth={2} strokeLinejoin="round" fill={filled ? color : 'none'} />
+  </Svg>
+);
+
+export const CommentIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.7V17H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5z" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+  </Svg>
+);
+
+export const ShareIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={17.5} cy={5.5} r={2.6} stroke={color} strokeWidth={2} />
+    <Circle cx={6} cy={12} r={2.6} stroke={color} strokeWidth={2} />
+    <Circle cx={17.5} cy={18.5} r={2.6} stroke={color} strokeWidth={2} />
+    <Path d="M8.4 10.7l6.7-3.8M8.4 13.3l6.7 3.8" stroke={color} strokeWidth={2} />
+  </Svg>
+);
+
+export const MoreIcon = ({ size = 20, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={12} cy={5.5} r={1.8} fill={color} />
+    <Circle cx={12} cy={12} r={1.8} fill={color} />
+    <Circle cx={12} cy={18.5} r={1.8} fill={color} />
+  </Svg>
+);
+
+export const PenIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M4 20l1.2-4.6L16.4 4.2a1.6 1.6 0 0 1 2.3 0l1.1 1.1a1.6 1.6 0 0 1 0 2.3L8.6 18.8 4 20zM14.2 6.4l3.4 3.4" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+  </Svg>
+);

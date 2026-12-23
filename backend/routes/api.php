@@ -1,17 +1,22 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ContributionController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\InstallController;
 use App\Http\Controllers\Api\InstitutionController;
 use App\Http\Controllers\Api\IssueController;
 use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\SocialController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware('throttle:120,1')->group(function () {
     Route::get('issues', [IssueController::class, 'index']);
     Route::get('issues/{id}', [IssueController::class, 'show'])->whereNumber('id');
     Route::get('filters', [IssueController::class, 'filters']);
+    Route::get('contributions/config', [ContributionController::class, 'config']);
+    Route::get('issues/{id}/comments', [SocialController::class, 'comments'])->whereNumber('id');
+    Route::get('issues/{id}/social', [SocialController::class, 'show'])->whereNumber('id');
     Route::get('institutions', [InstitutionController::class, 'index']);
 
     Route::middleware('throttle:20,1')->group(function () {
@@ -22,10 +27,12 @@ Route::prefix('v1')->middleware('throttle:120,1')->group(function () {
         Route::delete('devices', [DeviceController::class, 'destroy']);
     });
 
-    // Android login (per-number SMS limits are inside OtpService; many mobile users share one IP)
+    // Login (per-number SMS limits are inside OtpService; many mobile users share one IP)
     Route::middleware('throttle:30,1')->prefix('auth')->group(function () {
         Route::post('otp/send', [AuthController::class, 'otpSend']);
         Route::post('otp/verify', [AuthController::class, 'otpVerify']);
+        Route::post('email/send', [AuthController::class, 'emailSend']);
+        Route::post('email/verify', [AuthController::class, 'emailVerify']);
         Route::post('google', [AuthController::class, 'google']);
     });
 
@@ -35,5 +42,17 @@ Route::prefix('v1')->middleware('throttle:120,1')->group(function () {
         Route::patch('me', [MeController::class, 'update']);
         Route::post('me/location', [MeController::class, 'location']);
         Route::delete('me', [MeController::class, 'destroy']);
+
+        Route::post('issues/{id}/like', [SocialController::class, 'like'])->whereNumber('id');
+        Route::delete('issues/{id}/like', [SocialController::class, 'unlike'])->whereNumber('id');
+        Route::post('issues/{id}/comments', [SocialController::class, 'comment'])->whereNumber('id');
+        Route::delete('comments/{comment}', [SocialController::class, 'deleteComment']);
+        Route::post('comments/{comment}/report', [SocialController::class, 'report']);
+        Route::get('me/blocks', [SocialController::class, 'blocks']);
+        Route::post('users/{user}/block', [SocialController::class, 'block']);
+        Route::delete('users/{user}/block', [SocialController::class, 'unblock']);
+
+        Route::get('me/contributions', [ContributionController::class, 'mine']);
+        Route::post('contributions', [ContributionController::class, 'store']);
     });
 });

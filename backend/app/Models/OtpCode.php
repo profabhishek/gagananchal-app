@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class OtpCode extends Model
 {
-    protected $fillable = ['phone', 'code_hash', 'attempts', 'expires_at', 'used_at', 'ip'];
+    protected $fillable = ['identifier', 'code_hash', 'attempts', 'expires_at', 'used_at', 'ip'];
 
     protected function casts(): array
     {

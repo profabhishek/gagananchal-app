@@ -1,0 +1,307 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AppUser;
+use App\Models\Contribution;
+use App\Models\ContributionPeriod;
+use App\Models\Device;
+use App\Models\Issue;
+use App\Models\IssueComment;
+use App\Models\User;
+use App\Support\Phone;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class InteractionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2027-03-10 06:00:00');
+    }
+
+    private function reader(string $name = 'Anna', array $extra = []): array
+    {
+        $u = AppUser::create(['name' => $name, 'email' => strtolower($name).'@example.com', 'login_method' => 'email'] + $extra);
+
+        return [$u, ['Authorization' => 'Bearer '.$u->createToken('t')->plainTextToken]];
+    }
+
+    private function issue(array $extra = []): Issue
+    {
+        return Issue::create($extra + ['title' => 'Issue', 'status' => 'published', 'page_count' => 1, 'published_at' => now()]);
+    }
+
+    /** Each request in one test must log in afresh. */
+    private function as(array $headers): static
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withHeaders($headers);
+    }
+
+    private function openPeriod(): ContributionPeriod
+    {
+        return ContributionPeriod::create(['year' => 2027, 'start_month' => 3, 'is_open' => true, 'topics' => [['no' => 1, 'hi' => 'वसंत', 'en' => 'Spring'], ['no' => 2, 'hi' => 'घर', 'en' => 'Home']]]);
+    }
+
+    private function mailedCode(): string
+    {
+        $m = app('mailer')->getSymfonyTransport()->messages()->last();
+        preg_match('/\b(\d{6})\b/', $m->getOriginalMessage()->getSubject(), $x);
+
+        return $x[1];
+    }
+
+    public function test_phone_numbers_of_any_country(): void
+    {
+        $this->assertSame('919876543210', Phone::normalize('IN', '+91 98765-43210'));
+        $this->assertSame('919876543210', Phone::normalize('IN', '09876543210'));
+        $this->assertSame('919198765432', Phone::normalize('IN', '9198765432'));
+        $this->assertNull(Phone::normalize('IN', '1234567890'));
+        $this->assertSame('4915112345678', Phone::normalize('DE', '0151 12345678'));
+        $this->assertSame('4915112345678', Phone::normalize('DE', '+49 151 12345678'));
+        $this->assertSame('12025550123', Phone::normalize('US', '(202) 555-0123'));
+        $this->assertNull(Phone::normalize('US', '555'));
+        $this->assertNull(Phone::normalize('ZZ', '9876543210'));
+    }
+
+    public function test_foreign_reader_logs_in_by_email_and_number_is_kept(): void
+    {
+        $this->postJson('/api/v1/auth/otp/send', ['phone' => '15112345678', 'country' => 'DE'])->assertStatus(422)->assertJson(['code' => 'use_email']);
+        $this->postJson('/api/v1/auth/email/send', ['email' => ' Hans@Example.com '])->assertOk()->assertJson(['email' => 'hans@example.com']);
+        $code = $this->mailedCode();
+        $this->postJson('/api/v1/auth/email/verify', ['email' => 'hans@example.com', 'otp' => $code === '000000' ? '111111' : '000000'])->assertStatus(422);
+        $this->postJson('/api/v1/auth/email/verify', ['email' => 'hans@example.com', 'otp' => $code, 'phone' => '015112345678', 'country' => 'DE'])
+            ->assertOk()->assertJsonPath('user.phone', '+4915112345678')->assertJsonPath('user.login_method', 'email');
+        $this->postJson('/api/v1/auth/email/verify', ['email' => 'hans@example.com', 'otp' => $code])->assertStatus(422); // once only
+        $this->assertSame(1, AppUser::count());
+        $this->assertNull(AppUser::first()->phone); // an unchecked number can never be used to log in
+    }
+
+    public function test_review_login_by_email_and_its_limit(): void
+    {
+        config(['gagananchal.otp.test_email' => 'Review@iccr.gov.in', 'gagananchal.otp.test_code' => '482913']);
+        $this->postJson('/api/v1/auth/email/send', ['email' => 'review@iccr.gov.in'])->assertOk();
+        $this->postJson('/api/v1/auth/email/verify', ['email' => 'review@iccr.gov.in', 'otp' => '482913'])->assertOk();
+        config(['gagananchal.otp.test_code' => null]);
+        $this->postJson('/api/v1/auth/email/verify', ['email' => 'review@iccr.gov.in', 'otp' => '482913'])->assertStatus(422);
+    }
+
+    public function test_email_is_refused_on_live_server_without_smtp(): void
+    {
+        $this->app['env'] = 'production';
+        config(['mail.default' => 'log']);
+        $this->postJson('/api/v1/auth/email/send', ['email' => 'x@example.com'])->assertStatus(503);
+    }
+
+    public function test_likes(): void
+    {
+        $issue = $this->issue();
+        [, $h] = $this->reader();
+        $this->postJson("/api/v1/issues/{$issue->id}/like")->assertStatus(401);
+        $this->as($h)->postJson("/api/v1/issues/{$issue->id}/like")->assertOk()->assertJson(['likes' => 1, 'liked' => true]);
+        $this->as($h)->postJson("/api/v1/issues/{$issue->id}/like")->assertOk()->assertJson(['likes' => 1]);
+        $this->as(['Authorization' => ''])->getJson("/api/v1/issues/{$issue->id}/social")->assertOk()->assertJson(['likes' => 1, 'liked' => false]);
+        $this->getJson('/api/v1/issues')->assertOk()->assertJsonPath('data.0.likes', 1);
+        $this->as($h)->deleteJson("/api/v1/issues/{$issue->id}/like")->assertOk()->assertJson(['likes' => 0, 'liked' => false]);
+    }
+
+    public function test_comments_filter_report_block_and_delete(): void
+    {
+        $issue = $this->issue();
+        [$a, $ha] = $this->reader('Anna');
+        [$b, $hb] = $this->reader('Boris');
+        [, $hc] = $this->reader('Carla');
+        [, $hd] = $this->reader('Dina');
+        $url = "/api/v1/issues/{$issue->id}/comments";
+
+        $this->as($ha)->postJson($url, ['body' => 'see http://spam.example'])->assertStatus(422)->assertJson(['code' => 'not_allowed']);
+        $this->as($ha)->postJson($url, ['body' => 'तुम हरामी हो'])->assertStatus(422);
+        $this->as($ha)->postJson($url, ['body' => "  \n "])->assertStatus(422);
+        // an ordinary sentence with a dot and no space is not a link
+        $id = $this->as($ha)->postJson($url, ['body' => "बहुत सुंदर अंक।\n\n\n\nधन्यवाद."])->assertStatus(201)->assertJsonPath('comment.body', "बहुत सुंदर अंक।\n\nधन्यवाद.")->json('comment.id');
+
+        $this->as($hb)->getJson($url)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.mine', false)->assertJsonPath('data.0.name', 'Anna');
+        $this->as($hb)->deleteJson("/api/v1/comments/$id")->assertStatus(403);
+
+        // blocking hides it only for that reader
+        $this->as($hb)->postJson("/api/v1/users/{$a->id}/block")->assertOk();
+        $this->as($hb)->getJson($url)->assertJsonCount(0, 'data');
+        $this->as($hc)->getJson($url)->assertJsonCount(1, 'data');
+        $this->as($hb)->getJson('/api/v1/me/blocks')->assertJsonPath('data.0.name', 'Anna');
+        $this->as($hb)->deleteJson("/api/v1/users/{$a->id}/block")->assertOk();
+        $this->as($hb)->getJson($url)->assertJsonCount(1, 'data');
+
+        // the same reader reporting twice counts once; the third reader hides it
+        $this->as($hb)->postJson("/api/v1/comments/$id/report", ['reason' => 'abuse'])->assertOk();
+        $this->as($hb)->postJson("/api/v1/comments/$id/report", ['reason' => 'spam'])->assertOk();
+        $this->as($hc)->postJson("/api/v1/comments/$id/report", ['reason' => 'abuse'])->assertOk();
+        $this->as($hb)->getJson($url)->assertJsonCount(1, 'data');
+        $this->as($hd)->postJson("/api/v1/comments/$id/report", ['reason' => 'abuse'])->assertOk();
+        $this->as($hb)->getJson($url)->assertJsonCount(0, 'data');
+
+        // the admin keeps it: visible again
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->get('/admin/comments?show=reported')->assertOk()->assertSee('बहुत सुंदर');
+        $this->actingAs($admin)->post("/admin/comments/$id/keep")->assertRedirect();
+        $this->assertSame('visible', IssueComment::find($id)->status);
+        // and blocks the reader
+        $this->actingAs($admin)->post("/admin/comments/reader/{$a->id}/toggle")->assertRedirect();
+        $this->assertSame('hidden', IssueComment::find($id)->status);
+        $this->as($ha)->postJson($url, ['body' => 'again'])->assertStatus(403);
+
+        $this->as($ha)->deleteJson("/api/v1/comments/$id")->assertOk();
+        $this->assertSame(0, IssueComment::count());
+    }
+
+    public function test_name_is_needed_before_commenting(): void
+    {
+        $issue = $this->issue();
+        [$u, $h] = $this->reader();
+        $u->update(['name' => null]);
+        $this->as($h)->postJson("/api/v1/issues/{$issue->id}/comments", ['body' => 'hello'])->assertStatus(422)->assertJson(['code' => 'name_needed']);
+    }
+
+    public function test_smriti_entries_are_separate_from_issues(): void
+    {
+        $this->issue(['title' => 'Normal', 'year' => 2026]);
+        $s = $this->issue(['title' => 'Atal poem', 'section' => 'atal_kavita', 'author' => 'अटल बिहारी वाजपेयी', 'year' => 1999]);
+        $this->getJson('/api/v1/issues')->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'Normal');
+        $this->getJson('/api/v1/filters')->assertJsonPath('years', [2026]);
+        $this->getJson('/api/v1/issues?section=smriti')->assertJsonCount(1, 'data')->assertJsonPath('data.0.section', 'atal_kavita');
+        $this->getJson('/api/v1/issues?section=videshi_kalam')->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/issues?section=nope')->assertStatus(422);
+        $this->getJson("/api/v1/issues/{$s->id}")->assertOk()->assertJsonPath('data.author', 'अटल बिहारी वाजपेयी');
+        $this->get("/read/{$s->id}")->assertOk()->assertSee('gagananchal://issue/'.$s->id, false);
+
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->get('/admin/issues')->assertOk()->assertSee('Normal')->assertDontSee('Atal poem');
+        $this->actingAs($admin)->get('/admin/issues?section=smriti')->assertOk()->assertSee('Atal poem')->assertDontSee('>Normal<', false);
+        $this->actingAs($admin)->get('/admin/issues/create?section=atal_kavita')->assertOk();
+        $this->actingAs($admin)->post('/admin/issues', ['title' => 'New', 'section' => 'pravasi_kalam', 'author' => 'X'])->assertRedirect();
+        $this->assertSame('pravasi_kalam', Issue::latest('id')->first()->section);
+        $this->actingAs($admin)->get('/admin/issues/'.$s->id.'/edit')->assertOk();
+    }
+
+    public function test_periods_past_open_and_last_date(): void
+    {
+        $p = $this->openPeriod();
+        $res = $this->getJson('/api/v1/contributions/config')->assertOk()->assertJson(['open' => true]);
+        $states = collect($res->json('periods'))->pluck('state', 'key');
+        $this->assertSame('past', $states['2027-01']);
+        $this->assertSame('open', $states['2027-03']);
+        $this->assertSame('closed', $states['2027-05']);
+        $this->assertSame('2028-03', $states->keys()->last());
+        $this->assertSame('मार्च–अप्रैल 2027', collect($res->json('periods'))->firstWhere('key', '2027-03')['label_hi']);
+
+        $p->update(['last_date' => '2027-03-10']);
+        $this->assertSame('open', $p->fresh()->state());
+        Carbon::setTestNow('2027-03-10 19:00:00'); // 00:30 on the 11th in India
+        $this->assertSame('closed', $p->fresh()->state());
+        $p->update(['last_date' => null]);
+        Carbon::setTestNow('2027-04-30 18:00:00'); // 23:30 in India
+        $this->assertSame('open', $p->fresh()->state());
+        Carbon::setTestNow('2027-04-30 19:00:00'); // 1 May in India
+        $this->assertSame('past', $p->fresh()->state());
+    }
+
+    public function test_sending_an_entry(): void
+    {
+        Storage::fake('local');
+        $this->openPeriod();
+        [$u, $h] = $this->reader('Anna', ['city' => 'Berlin', 'country' => 'Germany', 'location_source' => 'ip']);
+        $data = ['period' => '2027-03', 'topic' => 2, 'kind' => 'poem', 'name' => 'Anna Schmidt', 'email' => 'Anna@example.com', 'country' => 'DE', 'phone' => '0151 12345678', 'body' => 'मेरी कविता', 'original' => '1'];
+
+        $this->postJson('/api/v1/contributions', $data)->assertStatus(401);
+        $reg = $this->as($h)->postJson('/api/v1/contributions', $data)->assertStatus(201)->json('entry.reg_no');
+        $this->assertMatchesRegularExpression('/^GGN-202703-\d{5}$/', $reg);
+        $e = Contribution::first();
+        $this->assertSame(['4915112345678', 'Berlin', 'घर', 'anna@example.com'], [$e->phone, $e->city, $e->topic_hi, $e->email]);
+
+        // a file instead of text
+        $this->as($h)->post('/api/v1/contributions', ['body' => '', 'file' => UploadedFile::fake()->create('lekh.pdf', 200, 'application/pdf')] + $data, ['Accept' => 'application/json'])->assertStatus(201)->assertJsonPath('entry.has_file', true);
+        Storage::disk('local')->assertExists(Contribution::latest('id')->first()->file_path);
+
+        // refused
+        $this->as($h)->postJson('/api/v1/contributions', ['body' => ''] + $data)->assertStatus(422)->assertJsonValidationErrors('body');
+        $this->as($h)->postJson('/api/v1/contributions', ['period' => '2027-01'] + $data)->assertStatus(422)->assertJson(['code' => 'closed']);
+        $this->as($h)->postJson('/api/v1/contributions', ['period' => '2027-05'] + $data)->assertStatus(422);
+        $this->as($h)->postJson('/api/v1/contributions', ['topic' => 6] + $data)->assertStatus(422)->assertJsonValidationErrors('topic');
+        $this->as($h)->postJson('/api/v1/contributions', ['phone' => '12'] + $data)->assertStatus(422)->assertJsonValidationErrors('phone');
+        $this->as($h)->postJson('/api/v1/contributions', ['original' => '0'] + $data)->assertStatus(422)->assertJsonValidationErrors('original');
+        $this->as($h)->post('/api/v1/contributions', ['file' => UploadedFile::fake()->create('x.php', 2, 'text/x-php')] + $data, ['Accept' => 'application/json'])->assertStatus(422);
+
+        $this->as($h)->getJson('/api/v1/me/contributions')->assertOk()->assertJsonCount(2, 'data');
+
+        // the admin sees where it came from, and can download the file
+        $admin = User::factory()->create();
+        $withFile = Contribution::latest('id')->first();
+        $this->actingAs($admin)->get('/admin/entries')->assertOk()->assertSee('Berlin, Germany')->assertSee('+4915112345678');
+        $this->actingAs($admin)->get('/admin/entries?country=Germany&kind=poem&q=anna')->assertOk()->assertSee($reg);
+        $this->actingAs($admin)->get('/admin/entries?status=accepted')->assertOk()->assertDontSee($reg);
+        $this->actingAs($admin)->get("/admin/entries/{$e->id}")->assertOk()->assertSee('मेरी कविता');
+        $this->actingAs($admin)->get("/admin/entries/{$withFile->id}/file")->assertOk()->assertDownload($withFile->reg_no.'.pdf');
+        $this->actingAs($admin)->put("/admin/entries/{$e->id}", ['status' => 'accepted', 'admin_note' => 'good'])->assertRedirect();
+        $this->assertStringContainsString('Berlin', $this->actingAs($admin)->get('/admin/entries/export')->assertOk()->streamedContent());
+        $this->actingAs($admin)->get('/admin/readers?login=email&city=Berlin')->assertOk()->assertSee('E-mail OTP');
+
+        // deleting the account keeps the entry but not the link to the account
+        $this->as($h)->deleteJson('/api/v1/me')->assertOk();
+        $this->assertNull($e->fresh()->app_user_id);
+
+        $this->actingAs($admin)->delete("/admin/entries/{$withFile->id}")->assertRedirect();
+        Storage::disk('local')->assertMissing($withFile->file_path);
+    }
+
+    public function test_admin_opens_period_and_everyone_is_notified_once(): void
+    {
+        config(['gagananchal.push_enabled' => true]);
+        Http::fake(['*' => Http::response(['data' => [['status' => 'ok', 'id' => 'a'], ['status' => 'error', 'details' => ['error' => 'DeviceNotRegistered']]]])]);
+        Device::create(['install_id' => str_repeat('a', 20), 'platform' => 'android', 'locale' => 'hi', 'push_token' => 'ExponentPushToken[1]']);
+        Device::create(['install_id' => str_repeat('b', 20), 'platform' => 'ios', 'locale' => 'en', 'push_token' => 'ExponentPushToken[2]']);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)->get('/admin/entries/periods')->assertOk()->assertSee('March–April 2027');
+        $this->actingAs($admin)->get('/admin/entries/periods/2027-03')->assertOk();
+        $this->actingAs($admin)->get('/admin/entries/periods/2027-04')->assertNotFound();
+        $this->actingAs($admin)->put('/admin/entries/periods/2027-01', ['is_open' => 1])->assertSessionHasErrors('period');
+        $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1, 'topics' => []])->assertSessionHasErrors('topics');
+        $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1, 'notify' => 1, 'topics' => [1 => ['hi' => 'वसंत', 'en' => '']]])->assertRedirect()->assertSessionHasNoErrors();
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($r) => $r[0]['title'] === 'रचनाएँ आमंत्रित हैं' && $r[1]['title'] === 'Entries are open' && ((array) $r[0]['data'])['screen'] === 'submit' && $r[0]['channelId'] === 'default');
+        $p = ContributionPeriod::first();
+        $this->assertNotNull($p->notified_at);
+        $this->assertSame('वसंत', $p->topicList()[0]['en']);
+        $this->assertSame(2, Device::count());                                  // the install stays counted
+        $this->assertNull(Device::where('platform', 'ios')->first()->push_token); // but gets no more notifications
+        // topics are offered again for the next period
+        $this->actingAs($admin)->get('/admin/entries/periods/2027-05')->assertOk()->assertSee('वसंत')->assertSee('copied from the last period');
+    }
+
+    public function test_push_test_reports_missing_firebase_key(): void
+    {
+        config(['gagananchal.push_enabled' => true]);
+        Http::fake(['*' => Http::response(['data' => [['status' => 'error', 'message' => 'Unable to retrieve the FCM server key', 'details' => ['error' => 'InvalidCredentials']]]])]);
+        $d = Device::create(['install_id' => str_repeat('a', 20), 'platform' => 'android', 'push_token' => 'ExponentPushToken[1]']);
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->get('/admin/notifications')->assertOk()->assertSee('Send test');
+        $this->actingAs($admin)->post("/admin/notifications/test/{$d->id}")->assertSessionHasErrors('push');
+        $this->assertStringContainsString('Firebase', session('errors')->first('push'));
+    }
+
+    public function test_new_admin_pages_need_login(): void
+    {
+        foreach (['/admin/entries', '/admin/entries/periods', '/admin/entries/export', '/admin/comments', '/admin/notifications'] as $u) {
+            $this->get($u)->assertRedirect();
+        }
+    }
+}

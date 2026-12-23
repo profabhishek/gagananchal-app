@@ -1,11 +1,15 @@
 <?php
 
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\CommentController;
+use App\Http\Controllers\Admin\ContributionController;
 use App\Http\Controllers\Admin\ImportController;
 use App\Http\Controllers\Admin\InstitutionController;
 use App\Http\Controllers\Admin\IssueController;
+use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PageController;
 use App\Http\Controllers\Admin\ReaderController;
+use App\Http\Controllers\ShareController;
 use Illuminate\Support\Facades\Route;
 
 // Full URLs via route(): Route::redirect() makes host-relative links that drop the /gagananchal-app folder.
@@ -13,6 +17,9 @@ Route::get('/', fn () => redirect()->route('admin.issues.index'));
 
 // Linked from Google Play: how a reader deletes their account and data.
 Route::view('account-deletion', 'account-deletion')->name('account-deletion');
+
+// What a link shared from the app opens in a browser.
+Route::get('read/{id}', [ShareController::class, 'show'])->whereNumber('id')->name('share');
 
 Route::middleware('guest')->group(function () {
     Route::get('admin/login', [AuthController::class, 'show'])->name('login');
@@ -41,6 +48,25 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('readers/installs', [ReaderController::class, 'installs'])->name('readers.installs');
     Route::get('readers/export', [ReaderController::class, 'export'])->name('readers.export');
     Route::delete('readers/{reader}', [ReaderController::class, 'destroy'])->name('readers.destroy');
+
+    Route::get('entries', [ContributionController::class, 'index'])->name('entries.index');
+    Route::get('entries/export', [ContributionController::class, 'export'])->name('entries.export');
+    Route::get('entries/periods', [ContributionController::class, 'periods'])->name('periods.index');
+    Route::get('entries/periods/{key}', [ContributionController::class, 'editPeriod'])->where('key', '\d{4}-\d{2}')->name('periods.edit');
+    Route::put('entries/periods/{key}', [ContributionController::class, 'updatePeriod'])->where('key', '\d{4}-\d{2}')->name('periods.update');
+    Route::get('entries/{entry}', [ContributionController::class, 'show'])->name('entries.show');
+    Route::put('entries/{entry}', [ContributionController::class, 'update'])->name('entries.update');
+    Route::get('entries/{entry}/file', [ContributionController::class, 'file'])->name('entries.file');
+    Route::delete('entries/{entry}', [ContributionController::class, 'destroy'])->name('entries.destroy');
+
+    Route::get('comments', [CommentController::class, 'index'])->name('comments.index');
+    Route::put('comments/words', [CommentController::class, 'words'])->name('comments.words');
+    Route::post('comments/{comment}/hide', [CommentController::class, 'hide'])->name('comments.hide');
+    Route::post('comments/{comment}/keep', [CommentController::class, 'keep'])->name('comments.keep');
+    Route::post('comments/reader/{reader}/toggle', [CommentController::class, 'toggleReader'])->name('comments.reader');
+
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('notifications/test/{device}', [NotificationController::class, 'test'])->name('notifications.test');
 
     Route::post('institutions/import', [InstitutionController::class, 'import'])->name('institutions.import');
     Route::resource('institutions', InstitutionController::class)->except('show');

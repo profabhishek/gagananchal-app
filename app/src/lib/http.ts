@@ -35,13 +35,12 @@ type Options = {
 };
 
 export async function request<T>(url: string, opts: Options = {}): Promise<T> {
+  if (opts.body instanceof FormData) return upload<T>(url, opts.body, opts);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 20000);
   const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Encoding': 'identity' };
-  let body: BodyInit | undefined;
-  if (opts.body instanceof FormData) {
-    body = opts.body; // fetch adds the multipart boundary itself
-  } else if (opts.body !== undefined) {
+  let body: string | undefined;
+  if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(opts.body);
   }
@@ -72,6 +71,40 @@ export async function request<T>(url: string, opts: Options = {}): Promise<T> {
   }
   if (!type.includes('json')) throw new ApiError(`Not JSON (${type || 'no type'})`, 502, { url });
   return data as T;
+}
+
+/**
+ * Sends a form, with files, through XMLHttpRequest. Expo's fetch cannot send a file picked on the
+ * phone ({ uri, name, type }); React Native's XMLHttpRequest streams it straight from storage.
+ */
+function upload<T>(url: string, body: FormData, opts: Options): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(opts.method ?? 'POST', url);
+    xhr.timeout = opts.timeoutMs ?? 60000;
+    xhr.setRequestHeader('Accept', 'application/json');
+    if (opts.token) xhr.setRequestHeader('Authorization', `Bearer ${opts.token}`);
+    xhr.ontimeout = () => reject(new ApiError('timeout', 0, { url }));
+    xhr.onerror = () => {
+      const raw = (xhr as unknown as { _response?: unknown })._response;
+      reject(new ApiError(typeof raw === 'string' && raw ? raw.slice(0, 300) : 'Network request failed', 0, { url }));
+    };
+    xhr.onload = () => {
+      let data: Record<string, unknown> | null = null;
+      try {
+        data = JSON.parse(xhr.responseText) as Record<string, unknown>;
+      } catch {
+        // an HTML page from a firewall, or an upload larger than the server accepts
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && data && data.ok !== false) {
+        resolve(data as T);
+        return;
+      }
+      const message = (typeof data?.message === 'string' && data.message) || (typeof data?.error === 'string' && data.error) || `HTTP ${xhr.status}`;
+      reject(new ApiError(message, xhr.status || 500, data ?? {}));
+    };
+    xhr.send(body);
+  });
 }
 
 /**

@@ -49,7 +49,7 @@ export default function InstitutionsScreen() {
   }, [items, query, category]);
 
   const header = (
-    <View>
+    <View style={{ marginBottom: 12 }}>
       <Text style={[styles.intro, { color: theme.muted }]}>{t('institutionsIntro')}</Text>
       {offline && (
         <View style={[styles.notice, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -117,7 +117,8 @@ export default function InstitutionsScreen() {
           data={filtered}
           keyExtractor={(i) => String(i.id)}
           ListHeaderComponent={header}
-          contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 12, maxWidth: 760, width: '100%', alignSelf: 'center' }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+          ItemSeparatorComponent={Separator}
           renderItem={({ item }) => <InstitutionCard item={item} />}
           ListEmptyComponent={<Text style={[styles.empty, { color: theme.muted }]}>{items?.length ? t('noInstitutionsMatch') : t('noInstitutions')}</Text>}
           refreshControl={
@@ -138,6 +139,8 @@ export default function InstitutionsScreen() {
     </View>
   );
 }
+
+const Separator = () => <View style={{ height: 12 }} />;
 
 function InstitutionCard({ item }: { item: Institution }) {
   const { theme, t, lang } = useSettings();

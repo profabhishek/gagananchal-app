@@ -37,8 +37,8 @@ export async function enablePush(locale: string, token: string | null): Promise<
 
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: locale === 'en' ? 'New issues' : 'नए अंक',
-      importance: AndroidImportance.DEFAULT,
+      name: locale === 'en' ? 'New issues and invitations' : 'नए अंक और आमंत्रण',
+      importance: AndroidImportance.HIGH,
     });
   }
 
@@ -72,4 +72,9 @@ export function issueIdFrom(response: Notifications.NotificationResponse | null 
   const id = response?.notification.request.content.data?.issueId;
   const n = typeof id === 'number' ? id : Number(id);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** True for "entries are open" notifications, which open the Submit tab. */
+export function isEntriesNotification(response: Notifications.NotificationResponse | null | undefined): boolean {
+  return response?.notification.request.content.data?.screen === 'submit';
 }

@@ -3,10 +3,16 @@
 namespace App\Services;
 
 use App\Models\OtpCode;
+use App\Support\Phone;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use RuntimeException;
 
-/** Creates, sends and checks one-time passwords for mobile login. */
+/**
+ * Creates, sends and checks one-time passwords. The identifier is a mobile number
+ * (919876543210, sent by SMS) or an e-mail address (sent by e-mail).
+ */
 class OtpService
 {
     public const SENT = 'sent';
@@ -17,28 +23,16 @@ class OtpService
 
     public function __construct(private SmsGateway $sms) {}
 
-    /**
-     * Turns user input into 91XXXXXXXXXX, or null if it isn't a valid Indian mobile number.
-     * Accepts "9876543210", "09876543210", "+91 98765-43210", "919876543210".
-     */
-    public static function normalizeIndianMobile(string $input): ?string
+    /** The store reviewers' number or e-mail address: nothing is sent, and the code is the fixed one from .env. */
+    public function isTest(string $identifier): bool
     {
-        $digits = preg_replace('/\D+/', '', $input);
-        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
-            $digits = substr($digits, 2);
-        } elseif (strlen($digits) === 11 && str_starts_with($digits, '0')) {
-            $digits = substr($digits, 1);
+        $cfg = config('gagananchal.otp');
+        if (! $cfg['test_code']) {
+            return false;
         }
 
-        return preg_match('/^[6-9]\d{9}$/', $digits) ? '91'.$digits : null;
-    }
-
-    public function isTestNumber(string $phone): bool
-    {
-        $test = config('gagananchal.otp.test_phone');
-        $code = config('gagananchal.otp.test_code');
-
-        return $test && $code && self::normalizeIndianMobile($test) === $phone;
+        return ($cfg['test_phone'] && Phone::normalize('IN', $cfg['test_phone']) === $identifier)
+            || ($cfg['test_email'] && strtolower(trim($cfg['test_email'])) === $identifier);
     }
 
     /**
@@ -46,17 +40,16 @@ class OtpService
      *
      * @return array{status:string, retry_after?:int}
      */
-    public function send(string $phone, ?string $ip): array
+    public function send(string $identifier, ?string $ip): array
     {
         $cfg = config('gagananchal.otp');
 
-        // Google Play reviewers' test number: no SMS, fixed code from .env.
-        if ($this->isTestNumber($phone)) {
+        if ($this->isTest($identifier)) {
             return ['status' => self::SENT];
         }
 
-        $minuteKey = "otp-send:min:{$phone}";
-        $hourKey = "otp-send:hour:{$phone}";
+        $minuteKey = "otp-send:min:{$identifier}";
+        $hourKey = "otp-send:hour:{$identifier}";
         $ipKey = 'otp-send:ip:'.($ip ?? 'unknown');
 
         if (RateLimiter::tooManyAttempts($minuteKey, 1)) {
@@ -69,16 +62,20 @@ class OtpService
         $code = str_pad((string) random_int(0, 10 ** $cfg['length'] - 1), $cfg['length'], '0', STR_PAD_LEFT);
 
         // Only the newest code for a number is valid.
-        OtpCode::where('phone', $phone)->whereNull('used_at')->update(['used_at' => now()]);
+        OtpCode::where('identifier', $identifier)->whereNull('used_at')->update(['used_at' => now()]);
         $otp = OtpCode::create([
-            'phone' => $phone,
+            'identifier' => $identifier,
             'code_hash' => Hash::make($code),
             'expires_at' => now()->addMinutes($cfg['ttl_minutes']),
             'ip' => $ip,
         ]);
 
         try {
-            $this->sms->send($phone, str_replace('{otp}', $code, $cfg['message']));
+            if (str_contains($identifier, '@')) {
+                $this->email($identifier, $code, $cfg['ttl_minutes']);
+            } else {
+                $this->sms->send($identifier, str_replace('{otp}', $code, $cfg['message']));
+            }
         } catch (\Throwable $e) {
             $otp->delete(); // not sent, so it must not count or be usable
             throw $e;
@@ -92,13 +89,20 @@ class OtpService
     }
 
     /** True if the code is right; each wrong try counts, and a code works only once. */
-    public function verify(string $phone, string $code): bool
+    public function verify(string $identifier, string $code): bool
     {
-        if ($this->isTestNumber($phone)) {
+        if ($this->isTest($identifier)) {
+            // the code never changes, so guesses are limited
+            $key = "otp-test:{$identifier}";
+            if (RateLimiter::tooManyAttempts($key, 20)) {
+                return false;
+            }
+            RateLimiter::hit($key, 3600);
+
             return hash_equals((string) config('gagananchal.otp.test_code'), $code);
         }
 
-        $otp = OtpCode::where('phone', $phone)
+        $otp = OtpCode::where('identifier', $identifier)
             ->whereNull('used_at')
             ->where('expires_at', '>', now())
             ->latest('id')
@@ -116,5 +120,17 @@ class OtpService
 
         // Used exactly once, even if the right code arrives twice at the same moment.
         return OtpCode::whereKey($otp->id)->whereNull('used_at')->update(['used_at' => now()]) === 1;
+    }
+
+    private function email(string $to, string $code, int $minutes): void
+    {
+        // On the live server an OTP must never end up only in a log file.
+        if (app()->isProduction() && in_array(config('mail.default'), ['log', 'array'], true)) {
+            throw new RuntimeException('E-mail is not set up: set MAIL_MAILER=smtp and the MAIL_* values in .env');
+        }
+        $text = "{$code} आपका गगनांचल ऐप का OTP है। यह {$minutes} मिनट तक मान्य है। इसे किसी को न बताएँ।\n\n"
+            ."{$code} is your OTP for the Gagananchal app. It is valid for {$minutes} minutes. Do not share it with anyone.\n\n"
+            ."भारतीय सांस्कृतिक संबंध परिषद / Indian Council for Cultural Relations (ICCR)\n";
+        Mail::raw($text, fn ($m) => $m->to($to)->subject("{$code} – Gagananchal OTP"));
     }
 }

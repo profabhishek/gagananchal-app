@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
@@ -9,6 +9,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -17,10 +18,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
-import { BackIcon, BookmarkIcon, CloseIcon, GridIcon } from '@/components/icons';
+import { BackIcon, BookmarkIcon, CloseIcon, CommentIcon, GridIcon, HeartIcon, ShareIcon } from '@/components/icons';
 import { fetchIssue, type IssueDetail } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { WEBSITE_URL } from '@/lib/config';
 import { issueHeading, issueSubheading } from '@/lib/i18n';
 import { useSettings } from '@/lib/settings';
+import { social, type Social } from '@/lib/social';
 import { getBookmarks, getProgress, saveProgress, toggleBookmark } from '@/lib/storage';
 import { FONTS } from '@/lib/themes';
 import { buildReaderHtml } from '@/reader/reader-html';
@@ -49,6 +53,22 @@ export default function ReaderScreen() {
   const [gridOpen, setGridOpen] = useState(false);
   const [bookmarkedPages, setBookmarkedPages] = useState<Set<number>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
+  const { token } = useAuth();
+  const [counts, setCounts] = useState<Social | null>(null);
+
+  // also after coming back from the comments or the login screen
+  useFocusEffect(
+    useCallback(() => {
+      let current = true;
+      social.get(issueId, token).then(
+        (s) => current && setCounts(s),
+        () => {},
+      );
+      return () => {
+        current = false;
+      };
+    }, [issueId, token]),
+  );
 
   const webRef = useRef<ComponentRef<typeof WebView>>(null);
   const [barsAnim] = useState(() => new Animated.Value(1));
@@ -170,6 +190,28 @@ export default function ReaderScreen() {
     showBars(true);
   };
 
+  const onLike = () => {
+    showBars(true);
+    if (!token) {
+      router.push('/login');
+      return;
+    }
+    const before = counts;
+    const on = !counts?.liked;
+    Haptics.selectionAsync().catch(() => {});
+    setCounts((c) => ({ likes: Math.max(0, (c?.likes ?? 0) + (on ? 1 : -1)), liked: on, comments: c?.comments ?? 0 }));
+    social.like(issueId, on, token).then(setCounts, () => {
+      setCounts(before);
+      setToast(t('noInternet'));
+      setTimeout(() => setToast(null), 2200);
+    });
+  };
+
+  const onShare = () => {
+    if (!issue) return;
+    Share.share({ message: `${issueHeading(issue, lang)} · ${t('appName')}\n${issue.share_url ?? WEBSITE_URL}` }).catch(() => {});
+  };
+
   if (error && !issue) {
     return (
       <View style={[styles.center, { backgroundColor: theme.readerBg }]}>
@@ -270,11 +312,21 @@ export default function ReaderScreen() {
         >
           <Pressable onPress={() => setGridOpen(true)} style={styles.gridBtn} accessibilityRole="button" accessibilityLabel={t('allPages')}>
             <GridIcon color={theme.readerInk} size={22} />
-            <Text style={[styles.gridText, { color: theme.readerInk }]}>{t('allPages')}</Text>
+          </Pressable>
+          <Pressable onPress={onLike} hitSlop={6} style={styles.action} accessibilityRole="button" accessibilityLabel={t('like')} accessibilityState={{ selected: !!counts?.liked }}>
+            <HeartIcon color={counts?.liked ? '#E5484D' : theme.readerInk} filled={counts?.liked} size={23} />
+            {!!counts?.likes && <Text style={[styles.actionText, { color: theme.readerInk }]}>{counts.likes}</Text>}
+          </Pressable>
+          <Pressable onPress={() => router.push({ pathname: '/comments/[id]', params: { id: String(issueId) } })} hitSlop={6} style={styles.action} accessibilityRole="button" accessibilityLabel={t('comments')}>
+            <CommentIcon color={theme.readerInk} size={23} />
+            {!!counts?.comments && <Text style={[styles.actionText, { color: theme.readerInk }]}>{counts.comments}</Text>}
+          </Pressable>
+          <Pressable onPress={onShare} hitSlop={6} style={styles.action} accessibilityRole="button" accessibilityLabel={t('share')}>
+            <ShareIcon color={theme.readerInk} size={22} />
           </Pressable>
           <View style={{ flex: 1 }} />
           <Text style={[styles.pageText, { color: theme.readerInk }]}>
-            {t('page')} {pageLabel} {t('of')} {total}
+            {pageLabel} / {total}
           </Text>
         </Animated.View>
       )}
@@ -356,8 +408,9 @@ const styles = StyleSheet.create({
   barTitle: { fontFamily: FONTS.bodyBold, fontSize: 16.5 },
   barSub: { fontFamily: FONTS.body, fontSize: 12.5, opacity: 0.8 },
   bottomBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10 },
-  gridBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingRight: 10 },
-  gridText: { fontFamily: FONTS.bodyMedium, fontSize: 15 },
+  gridBtn: { flexDirection: 'row', alignItems: 'center', padding: 8 },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 5, padding: 8 },
+  actionText: { fontFamily: FONTS.bodyMedium, fontSize: 14.5 },
   pageText: { fontFamily: FONTS.bodyMedium, fontSize: 15 },
   progressLine: { position: 'absolute', left: 0, right: 0, height: 2 },
   toast: { position: 'absolute', alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.78)', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999 },

@@ -38,12 +38,13 @@
         <ul>
             <li>Your name, e-mail address, mobile number and Google profile picture link</li>
             <li>Your saved location (GPS position and city)</li>
+            <li>Your likes and comments, and your list of blocked readers</li>
             <li>Your login sessions and one-time passwords</li>
         </ul>
         <h2 class="mt">What is kept</h2>
         <p>An anonymous count that the app was installed, with the approximate city, and no link to you.
             Bookmarks and reading position are stored only on your phone and are removed when you uninstall the app.
-            Information you sent through the <b>Form</b> tab is kept by the Gagananchal team as a submission; to have it removed, write to ICCR with its Registration ID.</p>
+            Articles, poems and forms you sent through the <b>Submit</b> tab (रचना भेजें) are kept by the Gagananchal team with the contact details written in them; to have them removed, write to ICCR with the Registration ID.</p>
     </div>
 </main>
 </body>

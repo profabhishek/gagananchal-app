@@ -34,8 +34,8 @@ const strings = {
   settings: { hi: 'सेटिंग्स', en: 'Settings' },
   theme: { hi: 'रूप-रंग', en: 'Look' },
   language: { hi: 'भाषा', en: 'Language' },
-  notifications: { hi: 'नए अंक की सूचना', en: 'New issue alerts' },
-  notificationsHint: { hi: 'नया अंक आने पर सूचना पाएँ', en: 'Get notified when a new issue is out' },
+  notifications: { hi: 'सूचनाएँ', en: 'Notifications' },
+  notificationsHint: { hi: 'नया अंक आने पर और रचनाएँ आमंत्रित होने पर सूचना पाएँ', en: 'Get notified about new issues and when entries open' },
   notificationsDenied: { hi: 'फ़ोन की सेटिंग्स में सूचनाएँ चालू करें', en: 'Turn on notifications in your phone settings' },
   about: { hi: 'जानकारी', en: 'About' },
   website: { hi: 'ICCR वेबसाइट पर गगनांचल', en: 'Gagananchal on the ICCR website' },
@@ -48,7 +48,7 @@ const strings = {
   newBadge: { hi: 'नया', en: 'New' },
   // tabs and header
   tabHome: { hi: 'मुख्य', en: 'Home' },
-  tabForm: { hi: 'फ़ॉर्म', en: 'Form' },
+  tabForm: { hi: 'रचना भेजें', en: 'Submit' },
   tabInstitutions: { hi: 'संस्थान', en: 'Institutions' },
   tabProfile: { hi: 'प्रोफ़ाइल', en: 'Profile' },
   openIccr: { hi: 'ICCR वेबसाइट खोलें', en: 'Open the ICCR website' },
@@ -60,7 +60,6 @@ const strings = {
   continueGoogle: { hi: 'Google से जारी रखें', en: 'Continue with Google' },
   or: { hi: 'या', en: 'or' },
   mobileNumber: { hi: 'मोबाइल नंबर', en: 'Mobile number' },
-  mobileHint: { hi: '10 अंकों का भारतीय मोबाइल नंबर', en: '10-digit Indian mobile number' },
   sendOtp: { hi: 'OTP भेजें', en: 'Send OTP' },
   enterOtp: { hi: 'OTP दर्ज करें', en: 'Enter OTP' },
   otpSentTo: { hi: 'OTP भेजा गया:', en: 'OTP sent to' },
@@ -114,12 +113,12 @@ const strings = {
   deleteAccount: { hi: 'मेरा खाता हटाएँ', en: 'Delete my account' },
   deleteConfirmTitle: { hi: 'खाता हटाएँ?', en: 'Delete your account?' },
   deleteConfirm: {
-    hi: 'आपका नाम, ईमेल/मोबाइल और स्थान ICCR के सर्वर से स्थायी रूप से हटा दिए जाएँगे। इसे वापस नहीं किया जा सकता।',
-    en: 'Your name, e-mail/mobile number and location will be permanently removed from ICCR’s server. This cannot be undone.',
+    hi: 'आपका नाम, ईमेल/मोबाइल, स्थान, पसंद और टिप्पणियाँ ICCR के सर्वर से स्थायी रूप से हटा दी जाएँगी। भेजी गई रचनाएँ ICCR के पास रहेंगी। इसे वापस नहीं किया जा सकता।',
+    en: 'Your name, e-mail/mobile number, location, likes and comments will be permanently removed from ICCR’s server. Entries you sent stay with ICCR. This cannot be undone.',
   },
   delete: { hi: 'हटाएँ', en: 'Delete' },
   accountDeleted: { hi: 'आपका खाता हटा दिया गया', en: 'Your account has been deleted' },
-  noLoginIos: { hi: 'iPhone पर गगनांचल पढ़ने के लिए खाते की ज़रूरत नहीं है।', en: 'No account is needed to read Gagananchal on iPhone.' },
+  noLoginIos: { hi: 'पढ़ने के लिए खाते की ज़रूरत नहीं है। पसंद करने, टिप्पणी करने या रचना भेजने के लिए लॉग इन करें।', en: 'No account is needed to read. Log in to like, comment or send your writing.' },
   readerSettings: { hi: 'पढ़ने की सेटिंग्स', en: 'Reading settings' },
   iccrWebsite: { hi: 'ICCR वेबसाइट', en: 'ICCR website' },
   meaWebsite: { hi: 'विदेश मंत्रालय वेबसाइट', en: 'Ministry of External Affairs website' },
@@ -207,6 +206,70 @@ const strings = {
   startAgain: { hi: 'फिर से शुरू करें', en: 'Start again' },
   verificationValid: { hi: 'ईमेल सत्यापन इतने मिनट तक मान्य है:', en: 'The e-mail verification is valid for minutes:' },
   select: { hi: 'चुनें', en: 'Select' },
+  // login (both phones)
+  login: { hi: 'लॉग इन', en: 'Log in' },
+  loginToInteract: { hi: 'पसंद करने, टिप्पणी करने और रचना भेजने के लिए लॉग इन करें', en: 'Log in to like, comment and send your writing' },
+  loginMobile: { hi: 'मोबाइल', en: 'Mobile' },
+  loginEmail: { hi: 'ईमेल', en: 'E-mail' },
+  emailOtp: { hi: 'ईमेल OTP', en: 'E-mail OTP' },
+  foreignOtpHint: { hi: 'इस देश के लिए OTP SMS से नहीं, ईमेल पर भेजा जाएगा', en: 'For this country the OTP is sent by e-mail, not SMS' },
+  // entries (articles and poems)
+  entryTitle: { hi: 'लेख या कविता भेजें', en: 'Send an article or poem' },
+  entryIntro: { hi: 'गगनांचल के आगामी अंक के लिए अपनी मौलिक रचना भेजें।', en: 'Send your original writing for an upcoming issue of Gagananchal.' },
+  scholarIntro: { hi: 'हिंदी विद्वान और लेखक अपनी जानकारी दर्ज करें', en: 'Hindi scholars and writers can register their details' },
+  entriesOpen: { hi: 'रचनाएँ आमंत्रित हैं', en: 'Entries are open' },
+  entriesClosed: { hi: 'अभी रचनाएँ आमंत्रित नहीं हैं। शुरू होने पर आपको सूचना मिलेगी।', en: 'Entries are closed right now. You will be notified when they open.' },
+  inviteText: { hi: 'अपना लेख या कविता भेजें', en: 'send your article or poem' },
+  lastDate: { hi: 'अंतिम तिथि:', en: 'Last date:' },
+  writeEntry: { hi: 'रचना भेजें', en: 'Start' },
+  loginToSend: { hi: 'लॉग इन करके रचना भेजें', en: 'Log in to send your entry' },
+  myEntries: { hi: 'मेरी भेजी रचनाएँ', en: 'My entries' },
+  noEntries: { hi: 'आपने अभी कोई रचना नहीं भेजी है', en: 'You have not sent any entries yet' },
+  period: { hi: 'अंक की अवधि', en: 'Issue period' },
+  choosePeriod: { hi: 'अवधि चुनें', en: 'Choose a period' },
+  topic: { hi: 'विषय', en: 'Topic' },
+  chooseTopic: { hi: 'विषय चुनें', en: 'Choose a topic' },
+  entryKind: { hi: 'रचना का प्रकार', en: 'Type' },
+  article: { hi: 'लेख', en: 'Article' },
+  poem: { hi: 'कविता', en: 'Poem' },
+  entryNameHint: { hi: 'जैसा आप प्रकाशन में चाहते हैं', en: 'As it should appear in print' },
+  articleText: { hi: 'लेख यहाँ लिखें', en: 'Write your article' },
+  poemText: { hi: 'कविता यहाँ लिखें', en: 'Write your poem' },
+  textOrFile: { hi: 'अपनी रचना लिखें या फ़ाइल जोड़ें', en: 'Write your entry or attach a file' },
+  textOrFileHint: { hi: 'यहाँ लिखें, या नीचे फ़ाइल जोड़ें', en: 'Write here, or attach a file below' },
+  entryFileType: { hi: 'PDF, Word, JPG या PNG', en: 'PDF, Word, JPG or PNG' },
+  fileMax: { hi: 'अधिकतम', en: 'up to' },
+  originalWork: { hi: 'यह मेरी अपनी मौलिक रचना है, और मैं ICCR को इसे गगनांचल में प्रकाशित करने की अनुमति देता/देती हूँ।', en: 'This is my own original work, and I allow ICCR to publish it in Gagananchal.' },
+  confirmOriginal: { hi: 'कृपया पुष्टि करें कि रचना आपकी अपनी है', en: 'Please confirm that this is your own work' },
+  entrySent: { hi: 'धन्यवाद! आपकी रचना मिल गई है।', en: 'Thank you, we have received your entry.' },
+  sendAnother: { hi: 'एक और रचना भेजें', en: 'Send another entry' },
+  // likes and comments
+  like: { hi: 'पसंद करें', en: 'Like' },
+  comments: { hi: 'टिप्पणियाँ', en: 'Comments' },
+  noComments: { hi: 'अभी कोई टिप्पणी नहीं है', en: 'No comments yet' },
+  writeComment: { hi: 'अपनी टिप्पणी लिखें', en: 'Write a comment' },
+  commentRules: { hi: 'शिष्ट भाषा लिखें। अभद्र टिप्पणियाँ हटा दी जाती हैं और ऐसे पाठकों को रोक दिया जाता है।', en: 'Be polite. Abusive comments are removed and their writers are blocked.' },
+  commentNotAllowed: { hi: 'यह टिप्पणी नहीं भेजी जा सकती। अभद्र शब्द और लिंक की अनुमति नहीं है।', en: 'This comment cannot be posted. Abusive words and links are not allowed.' },
+  post: { hi: 'भेजें', en: 'Post' },
+  loginToComment: { hi: 'टिप्पणी के लिए लॉग इन करें', en: 'Log in to comment' },
+  reader: { hi: 'पाठक', en: 'Reader' },
+  deleteComment: { hi: 'टिप्पणी हटाएँ', en: 'Delete comment' },
+  report: { hi: 'शिकायत', en: 'Report' },
+  reportOrBlock: { hi: 'शिकायत करें या रोकें', en: 'Report or block' },
+  report_abuse: { hi: 'अपमानजनक', en: 'abusive' },
+  report_hate: { hi: 'घृणा फैलाने वाली', en: 'hateful' },
+  report_sexual: { hi: 'अश्लील', en: 'sexual' },
+  report_spam: { hi: 'स्पैम', en: 'spam' },
+  report_other: { hi: 'अन्य कारण', en: 'another reason' },
+  blockReader: { hi: 'इस पाठक की टिप्पणियाँ न दिखाएँ', en: "Block this reader's comments" },
+  readerBlocked: { hi: 'इस पाठक की टिप्पणियाँ अब नहीं दिखेंगी', en: "You will no longer see this reader's comments" },
+  reportThanks: { hi: 'धन्यवाद। ICCR इस टिप्पणी की जाँच करेगा।', en: 'Thank you. ICCR will review this comment.' },
+  blockedReaders: { hi: 'रोके गए पाठक', en: 'Blocked readers' },
+  noBlocked: { hi: 'आपने किसी को नहीं रोका है', en: 'You have not blocked anyone' },
+  unblock: { hi: 'फिर दिखाएँ', en: 'Unblock' },
+  // Smriti Ke Sandarbh Se
+  smritiTitle: { hi: 'स्मृति के संदर्भ से', en: 'Smriti Ke Sandarbh Se' },
+  smritiEmpty: { hi: 'इस श्रेणी में रचनाएँ जल्द ही जोड़ी जाएँगी।', en: 'Entries will be added to this category soon.' },
 } as const;
 
 export type StringKey = keyof typeof strings;
@@ -220,6 +283,18 @@ const MONTHS_HI: Record<string, string> = {
   july: 'जुलाई', august: 'अगस्त', september: 'सितंबर', october: 'अक्टूबर', november: 'नवंबर', december: 'दिसंबर',
 };
 
+const MONTH_NAMES = {
+  hi: ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+
+/** "2027-04-15" or a full timestamp → "15 अप्रैल 2027". A plain date is never shifted by the phone's time zone. */
+export function formatDate(value: string, lang: Lang): string {
+  const plain = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const d = plain ? new Date(Number(plain[1]), Number(plain[2]) - 1, Number(plain[3])) : new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${MONTH_NAMES[lang][d.getMonth()]} ${d.getFullYear()}`;
+}
+
 /** "March-June" → "मार्च–जून" (Hindi) or "March–June" (English). */
 export function formatPeriod(period: string | null, lang: Lang): string {
   if (!period) return '';
@@ -232,6 +307,7 @@ export function formatPeriod(period: string | null, lang: Lang): string {
 /** Main line shown under a cover, e.g. "मार्च–जून 2026". */
 export function issueHeading(issue: Issue, lang: Lang): string {
   if (lang === 'hi' && issue.title_hi) return issue.title_hi;
+  if (issue.section) return issue.title;
   const period = formatPeriod(issue.period, lang);
   if (period) return `${period} ${issue.year ?? ''}`.trim();
   if (issue.is_special) return `${t(lang, 'special')}${issue.year ? ' ' + issue.year : ''}`;

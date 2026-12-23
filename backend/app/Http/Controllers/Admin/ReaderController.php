@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AppUser;
 use App\Models\Device;
-use App\Models\OtpCode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Who uses the app and where they are: logged-in Android readers and every install (Android + iPhone). */
+/** Who uses the app and where they are: logged-in readers and every install (Android + iPhone). */
 class ReaderController extends Controller
 {
     public function index(Request $request): View
@@ -26,6 +25,7 @@ class ReaderController extends Controller
             'users' => AppUser::count(),
             'google' => AppUser::where('login_method', 'google')->count(),
             'phone' => AppUser::where('login_method', 'phone')->count(),
+            'email' => AppUser::where('login_method', 'email')->count(),
             'gps' => AppUser::where('location_source', 'gps')->count(),
             'installs' => Device::count(),
             'android' => Device::where('platform', 'android')->count(),
@@ -44,6 +44,7 @@ class ReaderController extends Controller
             'stats' => $stats,
             'byPlace' => $byPlace,
             'countries' => AppUser::whereNotNull('country')->distinct()->orderBy('country')->pluck('country'),
+            'cities' => AppUser::whereNotNull('city')->when($filters['country'], fn ($q, $c) => $q->where('country', $c))->when($filters['state'], fn ($q, $s) => $q->where('state', $s))->distinct()->orderBy('city')->pluck('city'),
             'states' => AppUser::whereNotNull('state')->when($filters['country'], fn ($q, $c) => $q->where('country', $c))->distinct()->orderBy('state')->pluck('state'),
         ]);
     }
@@ -80,7 +81,7 @@ class ReaderController extends Controller
             $query->chunkById(500, function ($users) use ($out) {
                 foreach ($users as $u) {
                     fputcsv($out, array_map([$this, 'csvSafe'], [
-                        $u->id, $u->name, $u->email, $u->displayPhone(), $u->login_method === 'google' ? 'Google' : 'Mobile OTP',
+                        $u->id, $u->name, $u->email, $u->displayPhone(), $u->loginLabel(),
                         $u->city, $u->state, $u->country, $u->location_source === 'gps' ? 'GPS' : ($u->location_source === 'ip' ? 'Internet connection' : ''),
                         $u->latitude, $u->longitude, $u->location_accuracy_m, $u->mapUrl(), $u->platform, $u->app_version,
                         $u->created_at?->timezone('Asia/Kolkata')->format('Y-m-d H:i'), $u->last_seen_at?->timezone('Asia/Kolkata')->format('Y-m-d H:i'),
@@ -94,13 +95,7 @@ class ReaderController extends Controller
     /** For a reader who asks ICCR (not the app) to delete their account. */
     public function destroy(AppUser $reader): RedirectResponse
     {
-        DB::transaction(function () use ($reader) {
-            $reader->tokens()->delete();
-            if ($reader->phone) {
-                OtpCode::where('phone', $reader->phone)->delete();
-            }
-            $reader->delete();
-        });
+        $reader->erase();
 
         return redirect()->route('admin.readers.index')->with('status', 'The reader account and its data were deleted.');
     }
@@ -119,9 +114,10 @@ class ReaderController extends Controller
 
         return [
             'q' => $str('q'),
-            'login' => in_array($request->query('login'), ['google', 'phone'], true) ? $request->query('login') : '',
+            'login' => in_array($request->query('login'), ['google', 'phone', 'email'], true) ? $request->query('login') : '',
             'country' => $str('country'),
             'state' => $str('state'),
+            'city' => $str('city'),
             'source' => in_array($request->query('source'), ['gps', 'ip', 'none'], true) ? $request->query('source') : '',
         ];
     }
@@ -135,13 +131,14 @@ class ReaderController extends Controller
                 $q->where(function ($w) use ($term, $digits) {
                     $w->where('name', 'like', $term)->orWhere('email', 'like', $term)->orWhere('city', 'like', $term);
                     if (strlen($digits) >= 4) {
-                        $w->orWhere('phone', 'like', '%'.$digits.'%');
+                        $w->orWhere('phone', 'like', '%'.$digits.'%')->orWhere('contact_phone', 'like', '%'.$digits.'%');
                     }
                 });
             })
             ->when($f['login'] !== '', fn ($q) => $q->where('login_method', $f['login']))
             ->when($f['country'] !== '', fn ($q) => $q->where('country', $f['country']))
             ->when($f['state'] !== '', fn ($q) => $q->where('state', $f['state']))
+            ->when($f['city'] !== '', fn ($q) => $q->where('city', $f['city']))
             ->when($f['source'] === 'none', fn ($q) => $q->whereNull('location_source'))
             ->when(in_array($f['source'], ['gps', 'ip'], true), fn ($q) => $q->where('location_source', $f['source']));
     }

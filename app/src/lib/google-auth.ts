@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { GOOGLE_WEB_CLIENT_ID } from './config';
 
 /** Google sign-in on Android. Loaded lazily, so Expo Go (which lacks the native module) still starts. */
@@ -19,7 +21,8 @@ function lib(): Mod | null {
 
 /** Google button is shown only when a client ID is set and the native module is in this build. */
 export function googleAvailable(): boolean {
-  return !!GOOGLE_WEB_CLIENT_ID && !!lib();
+  // Android only: on iPhone, Apple would then also require "Sign in with Apple"
+  return Platform.OS === 'android' && !!GOOGLE_WEB_CLIENT_ID && !!lib();
 }
 
 export type GoogleResult = { status: 'ok'; idToken: string } | { status: 'cancelled' } | { status: 'error'; message: string };

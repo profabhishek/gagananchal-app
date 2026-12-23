@@ -2,10 +2,10 @@
 @section('title', $issue->exists ? $issue->title : 'Add issue')
 
 @section('content')
-<p><a href="{{ route('admin.issues.index') }}">← All issues</a></p>
+<p><a href="{{ route('admin.issues.index', $issue->isSmriti() ? ['section' => 'smriti'] : []) }}">← {{ $issue->isSmriti() ? 'Smriti Ke Sandarbh Se' : 'All issues' }}</a></p>
 <div class="row" style="margin-bottom:16px">
     <div>
-        <h1>{{ $issue->exists ? $issue->title : 'Add a new issue' }}</h1>
+        <h1>{{ $issue->exists ? $issue->title : ($issue->isSmriti() ? 'Add to Smriti Ke Sandarbh Se' : 'Add a new issue') }}</h1>
         @if ($issue->exists)
             <span class="badge {{ $issue->status }}">{{ ['draft' => 'Waiting for PDF', 'ready' => 'Converted, not published', 'published' => 'Published'][$issue->status] }}</span>
             <span class="muted">{{ $issue->page_count ? $issue->page_count.' pages' : '' }}</span>
@@ -20,6 +20,22 @@
     @if ($issue->exists) @method('PUT') @endif
     <h2>1. Details</h2>
     <div class="grid">
+        <div class="field">
+            <label for="section">Where it appears</label>
+            <select id="section" name="section">
+                <option value="">Gagananchal issues</option>
+                <optgroup label="Smriti Ke Sandarbh Se">
+                    @foreach (\App\Models\Issue::SMRITI as $key => [$hi, $en])
+                        <option value="{{ $key }}" @selected(old('section', $issue->section) === $key)>{{ $en }} · {{ $hi }}</option>
+                    @endforeach
+                </optgroup>
+            </select>
+        </div>
+        <div class="field">
+            <label for="author">Author (optional)</label>
+            <input id="author" type="text" name="author" maxlength="150" value="{{ old('author', $issue->author) }}">
+            <div class="hint">Shown under the title in Smriti Ke Sandarbh Se.</div>
+        </div>
         <div class="field" style="grid-column:1/-1">
             <label for="title">Title (English)</label>
             <input id="title" type="text" name="title" value="{{ old('title', $issue->title) }}" required placeholder="Gagananchal Vol-49 Issue 4 (July-August) 2026">

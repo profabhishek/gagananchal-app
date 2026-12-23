@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { BrandBar } from '@/components/brand-bar';
-import { BookmarkIcon, CheckIcon, ChevronRight, PinIcon, ProfileIcon } from '@/components/icons';
+import { BookmarkIcon, CheckIcon, ChevronRight, PenIcon, PinIcon, ProfileIcon } from '@/components/icons';
 import { OrnamentBand } from '@/components/ornament';
 import { LOGIN_REQUIRED, useAuth } from '@/lib/auth';
 import { ACCOUNT_DELETION_URL, APP_VERSION, ICCR_URL, MEA_URL, PRIVACY_URL, WEBSITE_URL } from '@/lib/config';
@@ -38,9 +38,12 @@ export default function ProfileScreen() {
         <Text style={[styles.title, { color: theme.primary, fontFamily: theme.titleFont }]}>{t('tabProfile')}</Text>
       </BrandBar>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32, maxWidth: 680, width: '100%', alignSelf: 'center' }}>
-        {LOGIN_REQUIRED && auth.user ? <AccountCard /> : !LOGIN_REQUIRED ? (
+        {auth.user ? <AccountCard /> : !LOGIN_REQUIRED ? (
           <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius }]}>
             <Text style={[styles.rowText, { color: theme.muted }]}>{t('noLoginIos')}</Text>
+            <Pressable onPress={() => router.push('/login')} style={[styles.smallBtn, { backgroundColor: theme.primary, alignSelf: 'flex-start', marginTop: 12 }]} accessibilityRole="button">
+              <Text style={{ color: theme.onPrimary, fontFamily: FONTS.bodyBold }}>{t('login')}</Text>
+            </Pressable>
           </View>
         ) : null}
 
@@ -53,6 +56,19 @@ export default function ProfileScreen() {
           <Text style={[styles.navText, { color: theme.ink }]}>{t('bookmarks')}</Text>
           <ChevronRight color={theme.muted} />
         </Pressable>
+        {!!auth.token &&
+          (['my-entries', 'blocked'] as const).map((r) => (
+            <Pressable
+              key={r}
+              onPress={() => router.push(`/${r}`)}
+              style={[styles.navRow, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius, marginTop: 10 }]}
+              accessibilityRole="button"
+            >
+              {r === 'my-entries' ? <PenIcon color={theme.primary} /> : <ProfileIcon color={theme.primary} />}
+              <Text style={[styles.navText, { color: theme.ink }]}>{t(r === 'my-entries' ? 'myEntries' : 'blockedReaders')}</Text>
+              <ChevronRight color={theme.muted} />
+            </Pressable>
+          ))}
 
         <Text style={[styles.section, { color: theme.ink }]}>{t('theme')}</Text>
         <View style={styles.themeGrid}>
@@ -130,13 +146,13 @@ export default function ProfileScreen() {
           <LinkRow label={t('iccrWebsite')} url={ICCR_URL} />
           <LinkRow label={t('meaWebsite')} url={MEA_URL} />
           <LinkRow label={t('privacy')} url={PRIVACY_URL} />
-          {LOGIN_REQUIRED && <LinkRow label={t('accountDeletionPage')} url={ACCOUNT_DELETION_URL} />}
+          <LinkRow label={t('accountDeletionPage')} url={ACCOUNT_DELETION_URL} />
           <Text style={[styles.version, { color: theme.muted }]}>
             {t('version')} {APP_VERSION}
           </Text>
         </View>
 
-        {LOGIN_REQUIRED && auth.token && <AccountActions />}
+        {!!auth.token && <AccountActions />}
       </ScrollView>
     </View>
   );
@@ -198,7 +214,7 @@ function AccountCard() {
           {!!user.email && <Text style={[styles.meta, { color: theme.muted }]}>{user.email}</Text>}
           {!!user.phone && <Text style={[styles.meta, { color: theme.muted }]}>{user.phone}</Text>}
           <Text style={[styles.meta, { color: theme.muted }]}>
-            {t('loggedInWith')} {user.login_method === 'google' ? t('google') : t('mobileOtp')}
+            {t('loggedInWith')} {t(user.login_method === 'google' ? 'google' : user.login_method === 'email' ? 'emailOtp' : 'mobileOtp')}
           </Text>
         </View>
         {!editing ? (

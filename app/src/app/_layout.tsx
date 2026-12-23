@@ -8,10 +8,14 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, LOGIN_REQUIRED, useAuth } from '@/lib/auth';
+import { EntriesProvider } from '@/lib/contributions';
 import { LOCATION_REQUIRED, LocationProvider, useLocationGate } from '@/lib/location';
 import { useOpenIssueFromNotification } from '@/lib/notification-open';
 import { disablePush, enablePush } from '@/lib/notifications';
 import { SettingsProvider, useSettings } from '@/lib/settings';
+
+// Shows what went wrong instead of closing the app when a screen fails
+export { AppErrorBoundary as ErrorBoundary } from '@/components/error-boundary';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -54,6 +58,13 @@ function AppShell() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="issue/[id]" options={{ animation: 'fade', contentStyle: { backgroundColor: theme.readerBg } }} />
           <Stack.Screen name="bookmarks" />
+          <Stack.Screen name="comments/[id]" />
+          <Stack.Screen name="smriti" />
+          <Stack.Screen name="contribute" />
+          <Stack.Screen name="scholar-form" />
+          <Stack.Screen name="my-entries" />
+          <Stack.Screen name="blocked" />
+          <Stack.Screen name="login" />
         </Stack.Protected>
         <Stack.Protected guard={!open}>
           <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
@@ -69,7 +80,9 @@ export default function RootLayout() {
       <SettingsProvider>
         <AuthProvider>
           <LocationProvider>
-            <AppShell />
+            <EntriesProvider>
+              <AppShell />
+            </EntriesProvider>
           </LocationProvider>
         </AuthProvider>
       </SettingsProvider>
