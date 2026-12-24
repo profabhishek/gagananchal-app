@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AppUser;
 use App\Models\Contribution;
 use App\Models\ContributionPeriod;
+use App\Models\ContributionTopic;
 use App\Models\Device;
 use App\Models\Issue;
 use App\Models\IssueComment;
@@ -49,7 +50,7 @@ class InteractionTest extends TestCase
 
     private function openPeriod(): ContributionPeriod
     {
-        return ContributionPeriod::create(['year' => 2027, 'start_month' => 3, 'is_open' => true, 'topics' => [['no' => 1, 'hi' => 'वसंत', 'en' => 'Spring'], ['no' => 2, 'hi' => 'घर', 'en' => 'Home']]]);
+        return ContributionPeriod::create(['year' => 2027, 'start_month' => 3, 'is_open' => true]);
     }
 
     private function mailedCode(): string
@@ -218,13 +219,13 @@ class InteractionTest extends TestCase
         Storage::fake('local');
         $this->openPeriod();
         [$u, $h] = $this->reader('Anna', ['city' => 'Berlin', 'country' => 'Germany', 'location_source' => 'ip']);
-        $data = ['period' => '2027-03', 'topic' => 2, 'kind' => 'poem', 'name' => 'Anna Schmidt', 'email' => 'Anna@example.com', 'country' => 'DE', 'phone' => '0151 12345678', 'body' => 'मेरी कविता', 'original' => '1'];
+        $data = ['period' => '2027-03', 'kind' => 'poem', 'name' => 'Anna Schmidt', 'email' => 'Anna@example.com', 'country' => 'DE', 'phone' => '0151 12345678', 'body' => 'मेरी कविता', 'original' => '1'];
 
         $this->postJson('/api/v1/contributions', $data)->assertStatus(401);
         $reg = $this->as($h)->postJson('/api/v1/contributions', $data)->assertStatus(201)->json('entry.reg_no');
         $this->assertMatchesRegularExpression('/^GGN-202703-\d{5}$/', $reg);
         $e = Contribution::first();
-        $this->assertSame(['4915112345678', 'Berlin', 'घर', 'anna@example.com'], [$e->phone, $e->city, $e->topic_hi, $e->email]);
+        $this->assertSame(['4915112345678', 'Berlin', null, 'anna@example.com'], [$e->phone, $e->city, $e->topic_hi, $e->email]);
 
         // a file instead of text
         $this->as($h)->post('/api/v1/contributions', ['body' => '', 'file' => UploadedFile::fake()->create('lekh.pdf', 200, 'application/pdf')] + $data, ['Accept' => 'application/json'])->assertStatus(201)->assertJsonPath('entry.has_file', true);
@@ -234,12 +235,11 @@ class InteractionTest extends TestCase
         $this->as($h)->postJson('/api/v1/contributions', ['body' => ''] + $data)->assertStatus(422)->assertJsonValidationErrors('body');
         $this->as($h)->postJson('/api/v1/contributions', ['period' => '2027-01'] + $data)->assertStatus(422)->assertJson(['code' => 'closed']);
         $this->as($h)->postJson('/api/v1/contributions', ['period' => '2027-05'] + $data)->assertStatus(422);
-        $this->as($h)->postJson('/api/v1/contributions', ['topic' => 6] + $data)->assertStatus(422)->assertJsonValidationErrors('topic');
         $this->as($h)->postJson('/api/v1/contributions', ['phone' => '12'] + $data)->assertStatus(422)->assertJsonValidationErrors('phone');
         $this->as($h)->postJson('/api/v1/contributions', ['original' => '0'] + $data)->assertStatus(422)->assertJsonValidationErrors('original');
         $this->as($h)->post('/api/v1/contributions', ['file' => UploadedFile::fake()->create('x.php', 2, 'text/x-php')] + $data, ['Accept' => 'application/json'])->assertStatus(422);
 
-        $this->as($h)->getJson('/api/v1/me/contributions')->assertOk()->assertJsonCount(2, 'data');
+        $this->as($h)->getJson('/api/v1/me/contributions')->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.section', 'period');
 
         // the admin sees where it came from, and can download the file
         $admin = User::factory()->create();
@@ -273,18 +273,83 @@ class InteractionTest extends TestCase
         $this->actingAs($admin)->get('/admin/entries/periods/2027-03')->assertOk();
         $this->actingAs($admin)->get('/admin/entries/periods/2027-04')->assertNotFound();
         $this->actingAs($admin)->put('/admin/entries/periods/2027-01', ['is_open' => 1])->assertSessionHasErrors('period');
-        $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1, 'topics' => []])->assertSessionHasErrors('topics');
-        $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1, 'notify' => 1, 'topics' => [1 => ['hi' => 'वसंत', 'en' => '']]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1, 'last_date' => '2027-03-01'])->assertSessionHasErrors('last_date');
+        $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1, 'notify' => 1])->assertRedirect()->assertSessionHasNoErrors();
 
         Http::assertSentCount(1);
         Http::assertSent(fn ($r) => $r[0]['title'] === 'रचनाएँ आमंत्रित हैं' && $r[1]['title'] === 'Entries are open' && ((array) $r[0]['data'])['screen'] === 'submit' && $r[0]['channelId'] === 'default');
         $p = ContributionPeriod::first();
         $this->assertNotNull($p->notified_at);
-        $this->assertSame('वसंत', $p->topicList()[0]['en']);
         $this->assertSame(2, Device::count());                                  // the install stays counted
         $this->assertNull(Device::where('platform', 'ios')->first()->push_token); // but gets no more notifications
-        // topics are offered again for the next period
-        $this->actingAs($admin)->get('/admin/entries/periods/2027-05')->assertOk()->assertSee('वसंत')->assertSee('copied from the last period');
+    }
+
+    public function test_topic_wise_entries_have_no_months(): void
+    {
+        config(['gagananchal.push_enabled' => true]);
+        Http::fake(['*' => Http::response(['data' => [['status' => 'ok', 'id' => 'a']]])]);
+        Device::create(['install_id' => str_repeat('a', 20), 'platform' => 'android', 'locale' => 'hi', 'push_token' => 'ExponentPushToken[1]']);
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->get('/admin/entries/topics')->assertOk()->assertSee('No topics yet');
+        $this->actingAs($admin)->get('/admin/entries/topics/new')->assertOk();
+        $this->actingAs($admin)->post('/admin/entries/topics', ['title_hi' => '', 'title_en' => ''])->assertSessionHasErrors('title_hi');
+        $this->actingAs($admin)->post('/admin/entries/topics', ['title_hi' => 'वसंत', 'is_open' => 1, 'notify' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post('/admin/entries/topics', ['title_en' => 'Home', 'title_hi' => 'घर'])->assertSessionHasNoErrors();
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($r) => str_contains($r[0]['body'], 'वसंत'));
+        [$spring, $home] = ContributionTopic::orderBy('id')->get()->all();
+        $this->assertNotNull($spring->notified_at);
+
+        // only the open topic is offered, though no period is open
+        $this->getJson('/api/v1/contributions/config')->assertJson(['open' => true, 'sections' => ['entries' => true, 'scholar_form' => true]])
+            ->assertJsonCount(1, 'topics')->assertJsonPath('topics.0.en', 'वसंत');
+
+        [, $h] = $this->reader();
+        $data = ['topic_id' => $spring->id, 'kind' => 'article', 'name' => 'Anna', 'email' => 'a@example.com', 'country' => 'IN', 'phone' => '9876543210', 'body' => 'लेख', 'original' => '1'];
+        $this->as($h)->postJson('/api/v1/contributions', $data)->assertStatus(201)
+            ->assertJsonPath('entry.section', 'topic')->assertJsonPath('entry.topic_hi', 'वसंत');
+        $this->assertMatchesRegularExpression('/^GGN-T\d{3}-\d{5}$/', Contribution::first()->reg_no);
+        $this->as($h)->postJson('/api/v1/contributions', ['topic_id' => $home->id] + $data)->assertStatus(422)->assertJson(['code' => 'closed']);
+        $this->as($h)->postJson('/api/v1/contributions', ['topic_id' => 999] + $data)->assertStatus(422);
+        $this->as($h)->postJson('/api/v1/contributions', ['topic_id' => null] + $data)->assertStatus(422)->assertJsonValidationErrors('period');
+        $spring->update(['last_date' => '2027-03-09']);
+        $this->as($h)->postJson('/api/v1/contributions', $data)->assertStatus(422);
+
+        $e = Contribution::first();
+        $this->actingAs($admin)->get('/admin/entries?for=t'.$spring->id)->assertOk()->assertSee($e->reg_no)->assertSee('Topic-wise');
+        $this->actingAs($admin)->get('/admin/entries?for=topics')->assertSee($e->reg_no);
+        $this->actingAs($admin)->get('/admin/entries?for=p1')->assertOk()->assertDontSee($e->reg_no);
+        $this->actingAs($admin)->get("/admin/entries/{$e->id}")->assertOk()->assertSee('वसंत');
+        $this->assertStringContainsString('Topic-wise', $this->actingAs($admin)->get('/admin/entries/export')->streamedContent());
+        $this->actingAs($admin)->get("/admin/entries/topics/{$spring->id}")->assertOk();
+        $this->actingAs($admin)->put("/admin/entries/topics/{$spring->id}", ['title_hi' => 'नया'])->assertRedirect();
+        $this->assertFalse($spring->fresh()->is_open);
+        $this->actingAs($admin)->delete("/admin/entries/topics/{$spring->id}")->assertRedirect();
+        $this->assertSame('वसंत', $e->fresh()->topic_hi);
+        $this->actingAs($admin)->get("/admin/entries/{$e->id}")->assertOk()->assertSee('वसंत');
+    }
+
+    public function test_admin_switches_both_sections_of_the_submit_tab(): void
+    {
+        $this->openPeriod();
+        ContributionTopic::create(['title_hi' => 'घर', 'title_en' => 'Home', 'is_open' => true]);
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->get('/admin/entries')->assertOk()->assertSee('Information Form');
+        $this->actingAs($admin)->put('/admin/entries/sections', ['section' => 'scholar_form', 'on' => 0])->assertRedirect();
+        $this->getJson('/api/v1/contributions/config')->assertJson(['open' => true, 'sections' => ['entries' => true, 'scholar_form' => false]]);
+
+        $this->actingAs($admin)->put('/admin/entries/sections', ['section' => 'entries', 'on' => 0])->assertRedirect();
+        $res = $this->getJson('/api/v1/contributions/config')->assertJson(['open' => false, 'topics' => [], 'sections' => ['entries' => false]]);
+        $this->assertNotContains('open', array_column($res->json('periods'), 'state'));
+        [, $h] = $this->reader();
+        $data = ['period' => '2027-03', 'kind' => 'poem', 'name' => 'Anna', 'email' => 'a@example.com', 'country' => 'IN', 'phone' => '9876543210', 'body' => 'x', 'original' => '1'];
+        $this->as($h)->postJson('/api/v1/contributions', $data)->assertStatus(422)->assertJson(['code' => 'closed']);
+        $this->actingAs($admin)->get('/admin/entries/topics')->assertSee('switched off');
+
+        $this->actingAs($admin)->put('/admin/entries/sections', ['section' => 'entries', 'on' => 1])->assertRedirect();
+        // app version 1.2.0 still sends a topic number with the period
+        $this->as($h)->postJson('/api/v1/contributions', ['topic' => 1] + $data)->assertStatus(201);
+        $this->actingAs($admin)->put('/admin/entries/sections', ['section' => 'nope', 'on' => 1])->assertSessionHasErrors('section');
     }
 
     public function test_push_test_reports_missing_firebase_key(): void
@@ -300,7 +365,7 @@ class InteractionTest extends TestCase
 
     public function test_new_admin_pages_need_login(): void
     {
-        foreach (['/admin/entries', '/admin/entries/periods', '/admin/entries/export', '/admin/comments', '/admin/notifications'] as $u) {
+        foreach (['/admin/entries', '/admin/entries/periods', '/admin/entries/topics', '/admin/entries/topics/new', '/admin/entries/export', '/admin/comments', '/admin/notifications'] as $u) {
             $this->get($u)->assertRedirect();
         }
     }

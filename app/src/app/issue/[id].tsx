@@ -4,7 +4,6 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
-  Animated,
   BackHandler,
   FlatList,
   Modal,
@@ -18,7 +17,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
-import { BackIcon, BookmarkIcon, CloseIcon, CommentIcon, GridIcon, HeartIcon, ShareIcon } from '@/components/icons';
+import { BackIcon, BookmarkIcon, CloseIcon, GridIcon } from '@/components/icons';
+import { ReaderActions } from '@/components/reader-actions';
 import { fetchIssue, type IssueDetail } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { WEBSITE_URL } from '@/lib/config';
@@ -31,7 +31,6 @@ import { buildReaderHtml } from '@/reader/reader-html';
 
 type Msg =
   | { type: 'ready' | 'page'; page: number; total: number; spread: boolean }
-  | { type: 'tap' }
   | { type: 'zoom'; open: boolean }
   | { type: 'error'; message: string };
 
@@ -40,7 +39,8 @@ export default function ReaderScreen() {
   const issueId = Number(params.id);
   const { theme, t, lang } = useSettings();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const sideways = height < 480 && width > height; // a phone held sideways: the bars go beside the page
 
   const [issue, setIssue] = useState<IssueDetail | null>(null);
   const [startPage, setStartPage] = useState<number | null>(null);
@@ -48,7 +48,6 @@ export default function ReaderScreen() {
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState(1);
   const [spread, setSpread] = useState(false);
-  const [barsVisible, setBarsVisible] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
   const [bookmarkedPages, setBookmarkedPages] = useState<Set<number>>(new Set());
@@ -71,7 +70,6 @@ export default function ReaderScreen() {
   );
 
   const webRef = useRef<ComponentRef<typeof WebView>>(null);
-  const [barsAnim] = useState(() => new Animated.Value(1));
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Loads the issue and where the reader stopped; state is set only when everything has arrived.
@@ -104,17 +102,6 @@ export default function ReaderScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [issue, startPage],
   );
-
-  const showBars = useCallback((visible: boolean) => setBarsVisible(visible), []);
-
-  // Fade the bars in/out; when shown they hide again by themselves after 4 seconds.
-  useEffect(() => {
-    if (!ready) return;
-    Animated.timing(barsAnim, { toValue: barsVisible ? 1 : 0, duration: 200, useNativeDriver: true }).start();
-    if (!barsVisible) return;
-    const timer = setTimeout(() => setBarsVisible(false), 4000);
-    return () => clearTimeout(timer);
-  }, [barsVisible, ready, barsAnim]);
 
   useEffect(() => {
     return () => {
@@ -151,11 +138,8 @@ export default function ReaderScreen() {
       saveTimer.current = setTimeout(() => {
         saveProgress({ issueId, page: msg.page, total: msg.total, updatedAt: Date.now() });
       }, 600);
-    } else if (msg.type === 'tap') {
-      showBars(!barsVisible);
     } else if (msg.type === 'zoom') {
       setZoomOpen(msg.open);
-      if (msg.open) showBars(false);
     } else if (msg.type === 'error') {
       setError(true);
     }
@@ -187,11 +171,9 @@ export default function ReaderScreen() {
     });
     setToast(added ? t('bookmarkAdded') : t('bookmarkRemoved'));
     setTimeout(() => setToast(null), 1600);
-    showBars(true);
   };
 
   const onLike = () => {
-    showBars(true);
     if (!token) {
       router.push('/login');
       return;
@@ -235,56 +217,35 @@ export default function ReaderScreen() {
   }
 
   const pageLabel = visiblePages.length === 2 ? `${visiblePages[0]}–${visiblePages[1]}` : String(page);
-  const barTranslateTop = barsAnim.interpolate({ inputRange: [0, 1], outputRange: [-20, 0] });
-  const barTranslateBottom = barsAnim.interpolate({ inputRange: [0, 1], outputRange: [20, 0] });
   const gridColumns = width >= 900 ? 6 : width >= 600 ? 5 : 3;
   const thumbW = Math.floor((width - 16 * 2 - 10 * (gridColumns - 1)) / gridColumns);
 
+  const actions = (
+    <ReaderActions
+      counts={counts}
+      onLike={onLike}
+      onComment={() => router.push({ pathname: '/comments/[id]', params: { id: String(issueId) } })}
+      onShare={onShare}
+      vertical={sideways}
+    />
+  );
+  const backButton = (
+    <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={6} style={styles.barBtn} accessibilityRole="button" accessibilityLabel={t('back')}>
+      <BackIcon color={theme.readerInk} />
+    </Pressable>
+  );
+  const bookmarkButton = (
+    <Pressable onPress={onBookmark} hitSlop={6} style={styles.barBtn} accessibilityRole="button" accessibilityLabel={t('bookmarks')} accessibilityState={{ selected: isMarked }}>
+      <BookmarkIcon color={isMarked ? theme.accent : theme.readerInk} filled={isMarked} />
+    </Pressable>
+  );
+
+  // The bars never hide and never cover the page: the page gets the space between them.
   return (
-    <View style={{ flex: 1, backgroundColor: theme.readerBg }}>
-      {html && (
-        <WebView
-          ref={webRef}
-          source={{ html, baseUrl: 'https://iccr.gov.in/' }}
-          originWhitelist={['*']}
-          onMessage={onMessage}
-          style={{ flex: 1, backgroundColor: theme.readerBg }}
-          containerStyle={{ backgroundColor: theme.readerBg }}
-          scrollEnabled={false}
-          bounces={false}
-          overScrollMode="never"
-          setSupportMultipleWindows={false}
-          javaScriptEnabled
-          domStorageEnabled
-          cacheEnabled
-          cacheMode="LOAD_DEFAULT"
-          androidLayerType="hardware"
-          automaticallyAdjustContentInsets={false}
-          contentInsetAdjustmentBehavior="never"
-          allowsBackForwardNavigationGestures={false}
-          webviewDebuggingEnabled={__DEV__}
-          onError={() => setError(true)}
-        />
-      )}
-
-      {!ready && (
-        <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
-          <ActivityIndicator color={theme.accent} size="large" />
-        </View>
-      )}
-
-      {/* Top bar */}
-      {!zoomOpen && (
-        <Animated.View
-          pointerEvents={barsVisible ? 'auto' : 'none'}
-          style={[
-            styles.topBar,
-            { paddingTop: insets.top + 4, backgroundColor: theme.readerBar, opacity: barsAnim, transform: [{ translateY: barTranslateTop }] },
-          ]}
-        >
-          <Pressable onPress={() => router.back()} hitSlop={10} style={styles.barBtn} accessibilityRole="button" accessibilityLabel={t('back')}>
-            <BackIcon color={theme.readerInk} />
-          </Pressable>
+    <View style={{ flex: 1, backgroundColor: theme.readerBg, flexDirection: sideways ? 'row' : 'column' }}>
+      {!sideways && (
+        <View style={[styles.topBar, { paddingTop: insets.top + 4, backgroundColor: theme.readerBar }]}>
+          {backButton}
           <View style={{ flex: 1 }}>
             <Text style={[styles.barTitle, { color: theme.readerInk }]} numberOfLines={1}>
               {issue ? issueHeading(issue, lang) : ''}
@@ -295,46 +256,67 @@ export default function ReaderScreen() {
               </Text>
             )}
           </View>
-          <Pressable onPress={onBookmark} hitSlop={10} style={styles.barBtn} accessibilityRole="button" accessibilityLabel={t('bookmarks')}>
-            <BookmarkIcon color={isMarked ? theme.accent : theme.readerInk} filled={isMarked} />
-          </Pressable>
-        </Animated.View>
+          {bookmarkButton}
+        </View>
       )}
 
-      {/* Bottom bar */}
-      {!zoomOpen && (
-        <Animated.View
-          pointerEvents={barsVisible ? 'auto' : 'none'}
-          style={[
-            styles.bottomBar,
-            { paddingBottom: insets.bottom + 8, backgroundColor: theme.readerBar, opacity: barsAnim, transform: [{ translateY: barTranslateBottom }] },
-          ]}
-        >
-          <Pressable onPress={() => setGridOpen(true)} style={styles.gridBtn} accessibilityRole="button" accessibilityLabel={t('allPages')}>
-            <GridIcon color={theme.readerInk} size={22} />
-          </Pressable>
-          <Pressable onPress={onLike} hitSlop={6} style={styles.action} accessibilityRole="button" accessibilityLabel={t('like')} accessibilityState={{ selected: !!counts?.liked }}>
-            <HeartIcon color={counts?.liked ? '#E5484D' : theme.readerInk} filled={counts?.liked} size={23} />
-            {!!counts?.likes && <Text style={[styles.actionText, { color: theme.readerInk }]}>{counts.likes}</Text>}
-          </Pressable>
-          <Pressable onPress={() => router.push({ pathname: '/comments/[id]', params: { id: String(issueId) } })} hitSlop={6} style={styles.action} accessibilityRole="button" accessibilityLabel={t('comments')}>
-            <CommentIcon color={theme.readerInk} size={23} />
-            {!!counts?.comments && <Text style={[styles.actionText, { color: theme.readerInk }]}>{counts.comments}</Text>}
-          </Pressable>
-          <Pressable onPress={onShare} hitSlop={6} style={styles.action} accessibilityRole="button" accessibilityLabel={t('share')}>
-            <ShareIcon color={theme.readerInk} size={22} />
-          </Pressable>
-          <View style={{ flex: 1 }} />
-          <Text style={[styles.pageText, { color: theme.readerInk }]}>
-            {pageLabel} / {total}
-          </Text>
-        </Animated.View>
-      )}
+      <View style={{ flex: 1 }}>
+        {html && (
+          <WebView
+            ref={webRef}
+            source={{ html, baseUrl: 'https://iccr.gov.in/' }}
+            originWhitelist={['*']}
+            onMessage={onMessage}
+            style={{ flex: 1, backgroundColor: theme.readerBg }}
+            containerStyle={{ backgroundColor: theme.readerBg }}
+            scrollEnabled={false}
+            bounces={false}
+            overScrollMode="never"
+            setSupportMultipleWindows={false}
+            javaScriptEnabled
+            domStorageEnabled
+            cacheEnabled
+            cacheMode="LOAD_DEFAULT"
+            androidLayerType="hardware"
+            automaticallyAdjustContentInsets={false}
+            contentInsetAdjustmentBehavior="never"
+            allowsBackForwardNavigationGestures={false}
+            webviewDebuggingEnabled={__DEV__}
+            onError={() => setError(true)}
+          />
+        )}
+        {!ready && (
+          <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
+            <ActivityIndicator color={theme.accent} size="large" />
+          </View>
+        )}
+      </View>
 
-      {/* Small progress line, always visible */}
-      {total > 0 && !zoomOpen && (
-        <View style={[styles.progressLine, { bottom: insets.bottom ? insets.bottom - 4 : 0 }]} pointerEvents="none">
-          <View style={{ height: 2, width: `${(page / total) * 100}%`, backgroundColor: theme.accent, opacity: 0.8 }} />
+      {sideways ? (
+        <View style={[styles.rail, { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 6, paddingRight: insets.right + 8, backgroundColor: theme.readerBar }]}>
+          {backButton}
+          {actions}
+          <Pressable onPress={() => setGridOpen(true)} style={styles.railPages} accessibilityRole="button" accessibilityLabel={t('allPages')}>
+            <GridIcon color={theme.readerInk} size={20} />
+            <Text style={[styles.railText, { color: theme.readerInk }]}>{pageLabel}</Text>
+          </Pressable>
+          {bookmarkButton}
+        </View>
+      ) : (
+        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 10, backgroundColor: theme.readerBar }]}>
+          <View style={styles.pagesRow}>
+            <Text style={[styles.pageText, { color: theme.readerInk }]}>
+              {t('page')} {pageLabel} / {total || '–'}
+            </Text>
+            <View style={[styles.track, { backgroundColor: `${theme.readerInk}2B` }]}>
+              <View style={{ height: 4, borderRadius: 2, width: `${total ? (page / total) * 100 : 0}%`, backgroundColor: theme.accent }} />
+            </View>
+            <Pressable onPress={() => setGridOpen(true)} hitSlop={8} style={styles.pagesBtn} accessibilityRole="button" accessibilityLabel={t('allPages')}>
+              <GridIcon color={theme.readerInk} size={19} />
+              <Text style={[styles.pageText, { color: theme.readerInk }]}>{t('allPages')}</Text>
+            </Pressable>
+          </View>
+          {actions}
         </View>
       )}
 
@@ -403,16 +385,18 @@ const styles = StyleSheet.create({
   msg: { fontFamily: FONTS.body, fontSize: 17, marginBottom: 16, textAlign: 'center' },
   pill: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, borderWidth: 1 },
   pillText: { fontFamily: FONTS.bodyBold, fontSize: 15 },
-  topBar: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 8, gap: 4 },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6, gap: 4 },
   barBtn: { padding: 10 },
   barTitle: { fontFamily: FONTS.bodyBold, fontSize: 16.5 },
   barSub: { fontFamily: FONTS.body, fontSize: 12.5, opacity: 0.8 },
-  bottomBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10 },
-  gridBtn: { flexDirection: 'row', alignItems: 'center', padding: 8 },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 5, padding: 8 },
-  actionText: { fontFamily: FONTS.bodyMedium, fontSize: 14.5 },
-  pageText: { fontFamily: FONTS.bodyMedium, fontSize: 15 },
-  progressLine: { position: 'absolute', left: 0, right: 0, height: 2 },
+  bottomBar: { paddingHorizontal: 14, paddingTop: 8, gap: 8 },
+  pagesRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
+  pagesBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5 },
+  pageText: { fontFamily: FONTS.bodyMedium, fontSize: 13.5, lineHeight: 20 },
+  track: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden' },
+  rail: { alignItems: 'center', justifyContent: 'space-between', paddingLeft: 8 },
+  railPages: { alignItems: 'center', paddingHorizontal: 8, paddingVertical: 2 },
+  railText: { fontFamily: FONTS.bodyMedium, fontSize: 11.5, lineHeight: 16 },
   toast: { position: 'absolute', alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.78)', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999 },
   toastText: { color: '#fff', fontFamily: FONTS.bodyMedium, fontSize: 14.5 },
   gridHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 14 },

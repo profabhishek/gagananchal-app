@@ -1,10 +1,10 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { Redirect } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, Card, Field, fieldErrors, formStyles, inputStyle, Row, type Errors } from '@/components/form-ui';
-import { AttachIcon, CheckIcon, ChevronDown, CloseIcon } from '@/components/icons';
+import { AttachIcon, CalendarIcon, CheckIcon, ChevronDown, CloseIcon, TopicIcon } from '@/components/icons';
 import { ScreenHeader } from '@/components/screen-header';
 import { SelectSheet } from '@/components/select-sheet';
 import { useAuth } from '@/lib/auth';
@@ -12,6 +12,7 @@ import { entriesApi, useEntries, type SentEntry } from '@/lib/contributions';
 import { COUNTRIES } from '@/lib/countries';
 import { checkMobile, EMAIL_RE, humanBytes, type PickedFile } from '@/lib/form-api';
 import { ApiError } from '@/lib/http';
+import { formatDate } from '@/lib/i18n';
 import { countryByIso, splitPhone } from '@/lib/phone';
 import { useSettings } from '@/lib/settings';
 import { FONTS } from '@/lib/themes';
@@ -26,16 +27,21 @@ const MIME: Record<string, string> = {
 };
 const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.iso, label: c.name, hint: `+${c.code}` }));
 
-/** Sends an article or poem for a bi-monthly period the admin has opened. */
+type Section = 'period' | 'topic';
+
+/** Sends an article or poem, either for a two-month issue (by months) or on a topic (no months). */
 export default function ContributeScreen() {
   const { theme, t, lang } = useSettings();
   const { token, user, refresh: refreshUser } = useAuth();
-  const { config, open, refresh } = useEntries();
+  const { config, periods: openPeriods, topics, isOpen, refresh } = useEntries();
+  const params = useLocalSearchParams<{ section?: string; topic?: string }>();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const own = useMemo(() => splitPhone(user?.phone), [user?.phone]);
 
-  const [period, setPeriod] = useState(open[0]?.key ?? '');
-  const [topic, setTopic] = useState<number | null>(null);
+  const [section, setSection] = useState<Section>(params.section === 'topic' || (params.section !== 'period' && !openPeriods.length) ? 'topic' : 'period');
+  // the only open choice needs no tap
+  const [period, setPeriod] = useState(openPeriods.length === 1 ? openPeriods[0].key : '');
+  const [topic, setTopic] = useState<number | null>(Number(params.topic) || (topics.length === 1 ? topics[0].id : null));
   const [kind, setKind] = useState<'article' | 'poem'>('article');
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
@@ -56,7 +62,6 @@ export default function ContributeScreen() {
   const current = Math.max(0, all.findIndex((p) => p.state !== 'past'));
   const lastOpen = all.reduce((n, p, i) => (p.state === 'open' ? i : n), 0);
   const periods = all.slice(Math.max(0, current - 2), Math.max(current + 2, lastOpen + 1) + 1);
-  const chosen = open.find((p) => p.key === period);
   const country = countryByIso(iso);
   const maxBytes = config?.max_file_bytes ?? 10485760;
   const extensions = config?.extensions ?? Object.keys(MIME);
@@ -81,8 +86,8 @@ export default function ContributeScreen() {
 
   const send = async () => {
     const e: Errors = {};
-    if (!chosen) e.period = t('choosePeriod');
-    if (!topic) e.topic = t('chooseTopic');
+    if (section === 'period' && !openPeriods.some((p) => p.key === period)) e.period = t('choosePeriod');
+    if (section === 'topic' && !topics.some((x) => x.id === topic)) e.topic = t('chooseTopic');
     if (name.trim().length < 2) e.name = t('enterName');
     if (!EMAIL_RE.test(email.trim())) e.email = t('invalidEmail');
     if (!checkMobile(country, phone)) e.phone = t(iso === 'IN' ? 'invalidMobile' : 'mobileLength');
@@ -96,7 +101,7 @@ export default function ContributeScreen() {
     setBusy(true);
     try {
       const res = await entriesApi.send(
-        { period, topic: String(topic), kind, name: name.trim(), email: email.trim(), country: iso, phone: phone.trim(), body: text.trim(), original: '1' },
+        { ...(section === 'period' ? { period } : { topic_id: String(topic) }), kind, name: name.trim(), email: email.trim(), country: iso, phone: phone.trim(), body: text.trim(), original: '1' },
         file,
         token,
       );
@@ -131,15 +136,17 @@ export default function ContributeScreen() {
                 </Text>
               </View>
             </View>
-            <Row theme={theme} label={t('period')} value={lang === 'hi' ? sent.period_hi : sent.period_en} />
-            <Row theme={theme} label={t('topic')} value={lang === 'hi' ? sent.topic_hi : sent.topic_en} />
+            {sent.topic_hi ? (
+              <Row theme={theme} label={t('topic')} value={(lang === 'hi' ? sent.topic_hi : sent.topic_en) ?? ''} />
+            ) : (
+              <Row theme={theme} label={t('period')} value={lang === 'hi' ? sent.period_hi : sent.period_en} />
+            )}
             <Button theme={theme} label={t('share')} onPress={() => Share.share({ message: `Gagananchal – ICCR\n${t('stepDone')}: ${sent.reg_no}` }).catch(() => {})} />
             <Pressable
               onPress={() => {
                 setSent(null);
                 setText('');
                 setFile(null);
-                setTopic(null);
                 setOriginal(false);
               }}
               style={{ alignSelf: 'center', marginTop: 16 }}
@@ -163,53 +170,83 @@ export default function ContributeScreen() {
             <Text style={[formStyles.alert, { color: theme.primary, borderColor: theme.primary }]}>{errors._form || t('fixErrors')}</Text>
           )}
 
-          <Field theme={theme} label={t('period')} required error={errors.period}>
-            <View style={styles.wrap}>
-              {periods.map((p) => {
-                const active = p.key === period;
-                const can = p.state === 'open';
-                return (
-                  <Pressable
-                    key={p.key}
-                    disabled={!can}
-                    onPress={() => {
-                      setPeriod(p.key);
-                      setTopic(null);
-                      clear('period');
-                    }}
-                    style={[styles.chip, { borderColor: active ? theme.primary : theme.line, backgroundColor: active ? theme.primary : theme.bg, opacity: can ? 1 : 0.45 }]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: active, disabled: !can }}
-                  >
-                    <Text style={[styles.chipText, { color: active ? theme.onPrimary : theme.ink, textDecorationLine: p.state === 'past' ? 'line-through' : 'none' }]}>
-                      {lang === 'hi' ? p.label_hi : p.label_en}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </Field>
-
-          <Field theme={theme} label={t('topic')} required error={errors.topic}>
-            {(chosen?.topics ?? []).map((x) => {
-              const active = topic === x.no;
+          <View style={[styles.tabs, { backgroundColor: theme.bg, borderColor: theme.line }]} accessibilityRole="tablist">
+            {(['period', 'topic'] as const).map((k) => {
+              const active = section === k;
+              const Icon = k === 'period' ? CalendarIcon : TopicIcon;
               return (
                 <Pressable
-                  key={x.no}
+                  key={k}
                   onPress={() => {
-                    setTopic(x.no);
-                    clear('topic');
+                    setSection(k);
+                    setErrors({});
                   }}
-                  style={[styles.topic, { borderColor: active ? theme.primary : theme.line, backgroundColor: theme.bg }]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: active }}
+                  style={[styles.tab, active && { backgroundColor: theme.primary }]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
                 >
-                  <View style={[styles.radio, { borderColor: active ? theme.primary : theme.muted }]}>{active && <View style={[styles.dot, { backgroundColor: theme.primary }]} />}</View>
-                  <Text style={[formStyles.inputText, { color: theme.ink, flex: 1, fontFamily: active ? FONTS.bodyBold : FONTS.body }]}>{lang === 'hi' ? x.hi : x.en}</Text>
+                  <Icon size={19} color={active ? theme.onPrimary : theme.muted} />
+                  <Text style={[styles.tabText, { color: active ? theme.onPrimary : theme.ink }]}>{t(k === 'period' ? 'byIssue' : 'byTopic')}</Text>
                 </Pressable>
               );
             })}
-          </Field>
+          </View>
+
+          {section === 'period' ? (
+            <Field theme={theme} label={t('period')} required error={errors.period} hint={openPeriods.length ? t('byIssueHint') : t('notOpenNow')}>
+              <View style={styles.wrap}>
+                {periods.map((p) => {
+                  const active = p.key === period;
+                  const can = openPeriods.some((o) => o.key === p.key);
+                  return (
+                    <Pressable
+                      key={p.key}
+                      disabled={!can}
+                      onPress={() => {
+                        setPeriod(p.key);
+                        clear('period');
+                      }}
+                      style={[styles.chip, { borderColor: active ? theme.primary : theme.line, backgroundColor: active ? theme.primary : theme.bg, opacity: can ? 1 : 0.45 }]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: active, disabled: !can }}
+                    >
+                      <Text style={[styles.chipText, { color: active ? theme.onPrimary : theme.ink, textDecorationLine: p.state === 'past' ? 'line-through' : 'none' }]}>
+                        {lang === 'hi' ? p.label_hi : p.label_en}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Field>
+          ) : (
+            <Field theme={theme} label={t('topic')} required error={errors.topic} hint={topics.length ? undefined : t('notOpenNow')}>
+              {topics.map((x) => {
+                const active = topic === x.id;
+                return (
+                  <Pressable
+                    key={x.id}
+                    onPress={() => {
+                      setTopic(x.id);
+                      clear('topic');
+                    }}
+                    style={[styles.topic, { borderColor: active ? theme.primary : theme.line, backgroundColor: theme.bg }]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active }}
+                  >
+                    <View style={[styles.radio, { borderColor: active ? theme.primary : theme.muted }]}>{active && <View style={[styles.dot, { backgroundColor: theme.primary }]} />}</View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[formStyles.inputText, { color: theme.ink, fontFamily: active ? FONTS.bodyBold : FONTS.body }]}>{lang === 'hi' ? x.hi : x.en}</Text>
+                      {!!x.last_date && (
+                        <Text style={[formStyles.small, { color: theme.muted }]}>
+                          {t('lastDate')} {formatDate(x.last_date, lang)}
+                        </Text>
+                      )}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </Field>
+          )}
 
           <Field theme={theme} label={t('entryKind')} required>
             <View style={styles.wrap}>
@@ -339,7 +376,7 @@ export default function ContributeScreen() {
           </Pressable>
           {!!errors.original && <Text style={[formStyles.err, { color: theme.primary }]}>{errors.original}</Text>}
 
-          <Button theme={theme} label={busy ? t('submitting') : t('submit')} onPress={send} busy={busy} disabled={!open.length} />
+          <Button theme={theme} label={busy ? t('submitting') : t('submit')} onPress={send} busy={busy} disabled={!isOpen} />
         </Card>
       </ScrollView>
       <SelectSheet
@@ -361,6 +398,9 @@ export default function ContributeScreen() {
 const styles = StyleSheet.create({
   page: { padding: 16, paddingBottom: 40, maxWidth: 680, width: '100%', alignSelf: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderWidth: 1, borderRadius: 14, marginBottom: 18 },
+  tab: { flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 10, paddingHorizontal: 6 },
+  tabText: { fontFamily: FONTS.bodyBold, fontSize: 15, lineHeight: 22, flexShrink: 1 },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, minHeight: 38, justifyContent: 'center' },
   chipText: { fontFamily: FONTS.bodyMedium, fontSize: 14.5 },
   topic: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 8 },

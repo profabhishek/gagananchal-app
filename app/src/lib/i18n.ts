@@ -215,18 +215,24 @@ const strings = {
   foreignOtpHint: { hi: 'इस देश के लिए OTP SMS से नहीं, ईमेल पर भेजा जाएगा', en: 'For this country the OTP is sent by e-mail, not SMS' },
   // entries (articles and poems)
   entryTitle: { hi: 'लेख या कविता भेजें', en: 'Send an article or poem' },
-  entryIntro: { hi: 'गगनांचल के आगामी अंक के लिए अपनी मौलिक रचना भेजें।', en: 'Send your original writing for an upcoming issue of Gagananchal.' },
+  entryIntro: { hi: 'गगनांचल के लिए अपनी मौलिक रचना भेजें।', en: 'Send your original writing to Gagananchal.' },
+  byIssue: { hi: 'अंक के अनुसार', en: 'For an issue' },
+  byIssueHint: { hi: 'जिस अंक के लिए भेजना है, उसके महीने चुनें', en: 'Choose the months of the issue' },
+  byTopic: { hi: 'विषय के अनुसार', en: 'On a topic' },
+  byTopicHint: { hi: 'दिए गए विषय पर लिखें', en: 'Write on a given topic' },
+  open: { hi: 'खुला है', en: 'Open' },
+  notOpenNow: { hi: 'अभी बंद है', en: 'Closed right now' },
+  submitOff: { hi: 'अभी यहाँ कोई फ़ॉर्म खुला नहीं है। कृपया बाद में देखें।', en: 'No form is open here right now. Please check again later.' },
   scholarIntro: { hi: 'हिंदी विद्वान और लेखक अपनी जानकारी दर्ज करें', en: 'Hindi scholars and writers can register their details' },
   entriesOpen: { hi: 'रचनाएँ आमंत्रित हैं', en: 'Entries are open' },
   entriesClosed: { hi: 'अभी रचनाएँ आमंत्रित नहीं हैं। शुरू होने पर आपको सूचना मिलेगी।', en: 'Entries are closed right now. You will be notified when they open.' },
-  inviteText: { hi: 'अपना लेख या कविता भेजें', en: 'send your article or poem' },
+  topicsCount: { hi: 'विषय', en: 'topics' },
   lastDate: { hi: 'अंतिम तिथि:', en: 'Last date:' },
-  writeEntry: { hi: 'रचना भेजें', en: 'Start' },
   loginToSend: { hi: 'लॉग इन करके रचना भेजें', en: 'Log in to send your entry' },
   myEntries: { hi: 'मेरी भेजी रचनाएँ', en: 'My entries' },
   noEntries: { hi: 'आपने अभी कोई रचना नहीं भेजी है', en: 'You have not sent any entries yet' },
-  period: { hi: 'अंक की अवधि', en: 'Issue period' },
-  choosePeriod: { hi: 'अवधि चुनें', en: 'Choose a period' },
+  period: { hi: 'किस अंक के लिए', en: 'For the issue' },
+  choosePeriod: { hi: 'अंक चुनें', en: 'Choose an issue' },
   topic: { hi: 'विषय', en: 'Topic' },
   chooseTopic: { hi: 'विषय चुनें', en: 'Choose a topic' },
   entryKind: { hi: 'रचना का प्रकार', en: 'Type' },
@@ -245,6 +251,8 @@ const strings = {
   sendAnother: { hi: 'एक और रचना भेजें', en: 'Send another entry' },
   // likes and comments
   like: { hi: 'पसंद करें', en: 'Like' },
+  liked: { hi: 'पसंद किया', en: 'Liked' },
+  comment: { hi: 'टिप्पणी', en: 'Comment' },
   comments: { hi: 'टिप्पणियाँ', en: 'Comments' },
   noComments: { hi: 'अभी कोई टिप्पणी नहीं है', en: 'No comments yet' },
   writeComment: { hi: 'अपनी टिप्पणी लिखें', en: 'Write a comment' },
@@ -295,12 +303,12 @@ export function formatDate(value: string, lang: Lang): string {
   return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${MONTH_NAMES[lang][d.getMonth()]} ${d.getFullYear()}`;
 }
 
-/** "March-June" → "मार्च–जून" (Hindi) or "March–June" (English). */
+/** "March-June" → "मार्च–जून" (Hindi) or "March–June" (English). "November 2021-February 2022" keeps its years. */
 export function formatPeriod(period: string | null, lang: Lang): string {
   if (!period) return '';
   return period
     .split(/\s*[-–]\s*/)
-    .map((m) => (lang === 'hi' ? MONTHS_HI[m.toLowerCase()] ?? m : m))
+    .map((part) => (lang === 'hi' ? part.replace(/[a-z]+/gi, (m) => MONTHS_HI[m.toLowerCase()] ?? m) : part))
     .join('–');
 }
 
@@ -309,7 +317,7 @@ export function issueHeading(issue: Issue, lang: Lang): string {
   if (lang === 'hi' && issue.title_hi) return issue.title_hi;
   if (issue.section) return issue.title;
   const period = formatPeriod(issue.period, lang);
-  if (period) return `${period} ${issue.year ?? ''}`.trim();
+  if (period) return /\d{4}/.test(period) ? period : `${period} ${issue.year ?? ''}`.trim();
   if (issue.is_special) return `${t(lang, 'special')}${issue.year ? ' ' + issue.year : ''}`;
   return issue.title.replace(/^ICCR issues\s*/i, '').replace(/\s*Gagananchal\s*/i, ' ').trim() || issue.title;
 }

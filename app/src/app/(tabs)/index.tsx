@@ -17,11 +17,11 @@ import { BrandBar } from '@/components/brand-bar';
 import { ChevronDown, ChevronRight, CloseIcon, PenIcon, SearchIcon } from '@/components/icons';
 import { IssueCover } from '@/components/issue-cover';
 import { PickerSheet } from '@/components/picker-sheet';
+import { SmritiSection } from '@/components/smriti-section';
 import { fetchIssues, readCachedIssues, type Issue } from '@/lib/api';
 import { useEntries } from '@/lib/contributions';
 import { issueHeading, issueSubheading } from '@/lib/i18n';
 import { useSettings } from '@/lib/settings';
-import { SMRITI } from '@/lib/smriti';
 import { getAllProgress, type Progress } from '@/lib/storage';
 import { FONTS } from '@/lib/themes';
 
@@ -31,8 +31,12 @@ const GAP = 16;
 export default function ShelfScreen() {
   const { theme, t, lang } = useSettings();
   const { width } = useWindowDimensions();
-  const { open: openPeriods, refresh: refreshEntries } = useEntries();
-  const openPeriod = openPeriods[0];
+  const { periods, topics, isOpen, refresh: refreshEntries } = useEntries();
+  // "मार्च–अप्रैल 2027 · 3 विषय"
+  const invited = [
+    ...periods.map((p) => (lang === 'hi' ? p.label_hi : p.label_en)),
+    ...(topics.length > 1 ? [`${topics.length} ${t('topicsCount')}`] : topics.map((x) => (lang === 'hi' ? x.hi : x.en))),
+  ].join(' · ');
 
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [offline, setOffline] = useState(false);
@@ -128,7 +132,7 @@ export default function ShelfScreen() {
         </View>
       )}
 
-      {openPeriod && !filtersActive && (
+      {isOpen && !filtersActive && (
         <Pressable
           onPress={() => router.navigate('/form')}
           style={[styles.invite, { backgroundColor: theme.primary, borderRadius: theme.radius }]}
@@ -137,8 +141,8 @@ export default function ShelfScreen() {
           <PenIcon color={theme.onPrimary} size={30} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.inviteTitle, { color: theme.onPrimary }]}>{t('entriesOpen')}</Text>
-            <Text style={[styles.inviteText, { color: theme.onPrimary }]}>
-              {lang === 'hi' ? openPeriod.label_hi : openPeriod.label_en} · {t('inviteText')}
+            <Text style={[styles.inviteText, { color: theme.onPrimary }]} numberOfLines={1}>
+              {invited}
             </Text>
           </View>
           <ChevronRight color={theme.onPrimary} />
@@ -192,23 +196,7 @@ export default function ShelfScreen() {
         </View>
       )}
 
-      {!filtersActive && (
-        <>
-          <Text style={[styles.section, { color: theme.ink }]}>{t('smritiTitle')}</Text>
-          <View style={styles.smriti}>
-            {SMRITI.map((s) => (
-              <Pressable
-                key={s.key}
-                onPress={() => router.push({ pathname: '/smriti', params: { section: s.key } })}
-                style={[styles.smritiCard, { backgroundColor: theme.surface, borderColor: theme.line, borderLeftColor: theme.accent, borderRadius: theme.radius }]}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.smritiText, { color: theme.ink }]}>{s[lang]}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </>
-      )}
+      {!filtersActive && <SmritiSection />}
 
       <Text style={[styles.section, { color: theme.ink }]}>{t('allIssues')}</Text>
 
@@ -356,12 +344,9 @@ const styles = StyleSheet.create({
   brand: { fontSize: 34, lineHeight: 50, textAlign: 'center' },
   tagline: { fontFamily: FONTS.body, fontSize: 13, marginTop: -6, textAlign: 'center' },
   notice: { marginHorizontal: H_PAD, marginTop: 12, padding: 10, borderRadius: 8, borderWidth: 1 },
-  invite: { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: H_PAD, marginTop: 16, padding: 14 },
+  invite: { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: H_PAD, marginTop: 14, paddingHorizontal: 14, paddingVertical: 10 },
   inviteTitle: { fontFamily: FONTS.bodyBold, fontSize: 17.5, lineHeight: 25 },
   inviteText: { fontFamily: FONTS.body, fontSize: 14.5, lineHeight: 21 },
-  smriti: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginHorizontal: H_PAD },
-  smritiCard: { flexGrow: 1, flexBasis: '46%', minHeight: 62, justifyContent: 'center', borderWidth: 1, borderLeftWidth: 4, paddingHorizontal: 12, paddingVertical: 10 },
-  smritiText: { fontFamily: FONTS.bodyBold, fontSize: 15, lineHeight: 22 },
   continueCard: { flexDirection: 'row', gap: 14, alignItems: 'center', marginHorizontal: H_PAD, marginTop: 16, padding: 12, borderWidth: 1 },
   continueThumb: { width: 52, height: 68, borderRadius: 4 },
   kicker: { fontFamily: FONTS.bodyBold, fontSize: 12.5, letterSpacing: 0.3 },

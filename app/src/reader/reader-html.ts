@@ -13,7 +13,7 @@ export type ReaderConfig = {
  * Builds the self-contained HTML page that shows the magazine with a real page-turn
  * effect (StPageFlip). Images load lazily around the current page, so opening a
  * 200-page issue is instant. Messages to React Native:
- *   {type:'ready'|'page'|'tap'|'zoom', ...}
+ *   {type:'ready'|'page'|'zoom', ...}
  * Commands from React Native: window.reader.goTo(n), .next(), .prev()
  */
 export function buildReaderHtml(cfg: ReaderConfig): string {
@@ -68,7 +68,6 @@ export function buildReaderHtml(cfg: ReaderConfig): string {
     pages.forEach(function (p, i) {
       var d = document.createElement('div');
       d.className = 'pg';
-      if (i === 0 || i === total - 1) d.setAttribute('data-density', 'hard');
       var im = document.createElement('img');
       im.decoding = 'async';
       im.alt = '';
@@ -109,6 +108,9 @@ export function buildReaderHtml(cfg: ReaderConfig): string {
     });
     allowProgrammaticTurns(flip);
     flip.loadFromHTML(document.querySelectorAll('#book .pg'));
+    // StPageFlip makes the cover (and a last page on its own) "hard", and draws a turning hard page at the top
+    // of the screen instead of the middle: the cover and page 2 jumped up, then fell into place.
+    for (var h = 0; h < total; h++) flip.getPage(h).setDensity('soft');
     flip.on('flip', function (e) {
       current = e.data;
       loadAround(current);
@@ -120,7 +122,7 @@ export function buildReaderHtml(cfg: ReaderConfig): string {
 
   // ---- gestures (handled here, not by StPageFlip, so slow and fast swipes behave the same) ----
   //   swipe left/right → animated page turn · tap on the sides → page turn
-  //   tap in the middle → show/hide the app's bars · double tap → zoom
+  //   double tap → zoom
   var down = null, lastTap = 0, tapTimer = null;
   var stageEl = document.getElementById('stage');
   stageEl.addEventListener('pointerdown', function (e) {
@@ -148,7 +150,6 @@ export function buildReaderHtml(cfg: ReaderConfig): string {
     tapTimer = setTimeout(function () {
       if (x < W * 0.22) turn(-1);
       else if (x > W * 0.78) turn(1);
-      else send({ type: 'tap' });
     }, 260);
   });
 
@@ -159,7 +160,7 @@ export function buildReaderHtml(cfg: ReaderConfig): string {
 
   // StPageFlip's own swipe handler and our tap zones both call flipNext/flipPrev, but the library
   // ignores those calls while disableFlipByClick is on. Wrap them so the flag is lifted only for
-  // deliberate turns; a plain tap on the page still never turns it (the middle shows the bars).
+  // deliberate turns; a plain tap in the middle of the page still never turns it.
   function allowProgrammaticTurns(f) {
     var st = f.getSettings();
     ['flipNext', 'flipPrev'].forEach(function (name) {

@@ -33,6 +33,7 @@ import {
 } from '@/lib/form-api';
 import { splitPhone } from '@/lib/phone';
 import { ApiError } from '@/lib/http';
+import { useEntries } from '@/lib/contributions';
 import { useSettings } from '@/lib/settings';
 import { FONTS } from '@/lib/themes';
 
@@ -43,6 +44,7 @@ const TYPES: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg
 /** The Hindi scholars' information form, the same as https://iccr.gov.in/gaganchal_form/ but native. */
 export default function ScholarFormScreen() {
   const { theme, t } = useSettings();
+  const { sections } = useEntries();
   const [config, setConfig] = useState<FormConfig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('email');
@@ -85,7 +87,9 @@ export default function ScholarFormScreen() {
   };
 
   let body: ReactNode;
-  if (!config) {
+  if (!sections.scholar_form && step === 'email') {
+    body = <Text style={[styles.lead, { color: theme.muted, textAlign: 'center', marginTop: 40 }]}>{t('formClosed')}</Text>;
+  } else if (!config) {
     body = loadError ? (
       <View style={styles.center}>
         <Text style={[styles.lead, { color: theme.muted, textAlign: 'center' }]}>{loadError}</Text>

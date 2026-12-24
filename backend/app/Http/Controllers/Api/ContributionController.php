@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Contribution;
 use App\Models\ContributionPeriod;
+use App\Models\ContributionTopic;
 use App\Services\IpLocator;
 use App\Support\Phone;
+use App\Support\SubmitSections;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,19 +18,27 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Throwable;
 
-/** Articles and poems sent from the app for a bi-monthly period that the admin has opened. */
+/** Articles and poems sent from the app, for a two-month issue or on a topic that the admin has opened. */
 class ContributionController extends Controller
 {
     /** What the app needs for the Home banner, the dot on the tab, the entry form and the login screen. */
     public function config(): JsonResponse
     {
+        $sections = SubmitSections::states();
         $periods = array_map(fn (ContributionPeriod $p) => $p->toApi(), ContributionPeriod::calendar());
+        $topics = $sections['entries'] ? ContributionTopic::accepting()->orderBy('id')->get()->map->toApi()->all() : [];
+        if (! $sections['entries']) {
+            // also stops app version 1.2.0, which does not know the switches
+            $periods = array_map(fn (array $p) => ['state' => $p['state'] === 'open' ? 'closed' : $p['state'], 'topics' => []] + $p, $periods);
+        }
         $cfg = config('gagananchal.contributions');
 
         return response()->json([
             'ok' => true,
-            'open' => in_array('open', array_column($periods, 'state'), true),
+            'sections' => $sections,
+            'open' => $topics || in_array('open', array_column($periods, 'state'), true),
             'periods' => $periods,
+            'topics' => $topics,
             'max_file_bytes' => self::maxFileBytes(),
             'extensions' => $cfg['extensions'],
             'max_text' => $cfg['max_text'],
@@ -47,8 +57,9 @@ class ContributionController extends Controller
     {
         $cfg = config('gagananchal.contributions');
         $data = $request->validate([
-            'period' => ['required', 'regex:/^\d{4}-(01|03|05|07|09|11)$/'],
-            'topic' => ['required', 'integer', 'between:1,'.ContributionPeriod::MAX_TOPICS],
+            // one of the two; app version 1.2.0 also sends "topic" with a period, which is not used
+            'period' => ['required_without:topic_id', 'prohibits:topic_id', 'regex:/^\d{4}-(01|03|05|07|09|11)$/'],
+            'topic_id' => ['nullable', 'integer'],
             'kind' => ['required', Rule::in(['article', 'poem'])],
             'name' => ['required', 'string', 'min:2', 'max:100', 'regex:/^[\pL\pM .\'\-]+$/u'],
             'email' => ['required', 'string', 'email:rfc', 'max:190'],
@@ -63,14 +74,21 @@ class ContributionController extends Controller
             'file.uploaded' => 'The file could not be uploaded. It may be too large.',
         ]);
 
-        [$year, $month] = array_map('intval', explode('-', $data['period']));
-        $period = ContributionPeriod::where('year', $year)->where('start_month', $month)->first();
-        if (! $period || $period->state() !== 'open') {
-            return $this->fail('Entries are not open for this period.', 'period', 'closed');
+        $period = $topic = null;
+        if (! SubmitSections::enabled('entries')) {
+            return $this->fail('Entries are closed right now.', empty($data['topic_id']) ? 'period' : 'topic', 'closed');
         }
-        $topic = collect($period->topicList())->firstWhere('no', (int) $data['topic']);
-        if (! $topic) {
-            return $this->fail('Choose a topic from the list.', 'topic');
+        if (! empty($data['topic_id'])) {
+            $topic = ContributionTopic::find($data['topic_id']);
+            if (! $topic?->acceptsEntries()) {
+                return $this->fail('Entries are not open on this topic.', 'topic', 'closed');
+            }
+        } else {
+            [$year, $month] = array_map('intval', explode('-', $data['period']));
+            $period = ContributionPeriod::where('year', $year)->where('start_month', $month)->first();
+            if (! $period || $period->state() !== 'open') {
+                return $this->fail('Entries are not open for this period.', 'period', 'closed');
+            }
         }
         $phone = Phone::normalize($data['country'], $data['phone']);
         if (! $phone) {
@@ -85,7 +103,7 @@ class ContributionController extends Controller
 
         $file = $request->file('file');
         // random name, private folder: only the admin can download it
-        $path = $file?->storeAs('contributions/'.$period->key(), Str::random(40).'.'.strtolower($file->getClientOriginalExtension()), 'local');
+        $path = $file?->storeAs('contributions/'.($period ? $period->key() : 'topic-'.$topic->id), Str::random(40).'.'.strtolower($file->getClientOriginalExtension()), 'local');
         if ($file && ! $path) {
             return $this->fail('The file could not be saved. Please try again.', 'file', null, 500);
         }
@@ -96,11 +114,10 @@ class ContributionController extends Controller
 
         try {
             $entry = DB::transaction(function () use ($data, $period, $topic, $phone, $user, $file, $path, $ip, $place) {
-                $entry = $period->contributions()->create($place + [
+                $entry = ($period ?? $topic)->contributions()->create($place + [
                     'app_user_id' => $user->id,
-                    'topic_no' => $topic['no'],
-                    'topic_hi' => $topic['hi'],
-                    'topic_en' => $topic['en'],
+                    'topic_hi' => $topic?->title_hi,
+                    'topic_en' => $topic?->title_en,
                     'kind' => $data['kind'],
                     'name' => trim(preg_replace('/\s+/u', ' ', $data['name'])),
                     'email' => strtolower(trim($data['email'])),
@@ -114,7 +131,9 @@ class ContributionController extends Controller
                     'file_size' => $file?->getSize(),
                     'ip' => $ip,
                 ]);
-                $entry->update(['reg_no' => sprintf('GGN-%d%02d-%05d', $period->year, $period->start_month, $entry->id)]);
+                $entry->update(['reg_no' => $period
+                    ? sprintf('GGN-%d%02d-%05d', $period->year, $period->start_month, $entry->id)
+                    : sprintf('GGN-T%03d-%05d', $topic->id, $entry->id)]);
                 if (! $user->name) {
                     $user->update(['name' => $entry->name]);
                 }

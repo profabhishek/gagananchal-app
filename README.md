@@ -15,7 +15,7 @@ Never commit `.env` files or database passwords.
 ## Version 1.2 (December 2026)
 
 - **Likes, comments, share** on every issue and Smriti entry. Comments show at once; readers can report and block, three reports hide a comment, and the admin can remove comments, block readers and edit the word list (Admin → Comments).
-- **Entries** (articles and poems) for bi-monthly periods: Admin → Entries → Periods and topics. Opening a period shows a banner on Home and a dot on the Submit tab, and can send a notification. Past periods close by themselves (India time).
+- **Entries** (articles and poems) come in two separate ways: **by issue** (two months, no topic) and **by topic** (no months). Admin → Entries has a page for each, and switches that show or hide "Send an article or poem" and "Information Form" in the app. Open entries show a banner on Home and a dot on the Submit tab, and can send a notification. Past months close by themselves (India time).
 - **Smriti Ke Sandarbh Se**: Admin → Smriti. The entries are PDFs in the `issues` table with a `section`.
 - **Login** by mobile OTP (countries in `GAGAN_SMS_COUNTRIES`), e-mail OTP (everywhere) or Google (Android). Android needs login and location to open; iPhone asks for login only to interact.
 - **Notifications on Android** need `app/google-services.json` (from Firebase) in the build and the FCM V1 service-account key on expo.dev (`eas credentials`). Check with Admin → Notifications → Send test.

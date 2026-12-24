@@ -154,7 +154,7 @@
 @push('scripts')
 @if ($issue->exists)
 <script type="module">
-import { convertIssue, downloadPdf } from '{{ asset('admin-assets/converter.js') }}';
+import { convertIssue, downloadPdf } from '{{ asset('admin-assets/converter.js') }}?v=2';
 
 const box = document.getElementById('converter');
 const d = box.dataset;

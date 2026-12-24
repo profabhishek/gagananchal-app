@@ -4,7 +4,7 @@
 @section('content')
 <p><a href="{{ route('admin.entries.index') }}">← All entries</a></p>
 <h1>{{ $entry->reg_no }}</h1>
-<p class="sub">{{ $entry->period->label() }} · {{ ucfirst($entry->kind) }} · {{ $entry->topic_hi }}@if ($entry->topic_en !== $entry->topic_hi) ({{ $entry->topic_en }})@endif</p>
+<p class="sub">{{ $entry->sectionLabel() }} · {{ ucfirst($entry->kind) }}@if ($entry->topic_hi) · {{ $entry->topic_hi }}@if ($entry->topic_en !== $entry->topic_hi) ({{ $entry->topic_en }})@endif @endif</p>
 
 <div class="card">
     <table>

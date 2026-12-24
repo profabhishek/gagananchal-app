@@ -42,6 +42,7 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('import', [ImportController::class, 'show'])->name('import');
     Route::post('import', [ImportController::class, 'store'])->name('import.store');
     Route::post('import/publish-ready', [ImportController::class, 'publishReady'])->name('import.publish');
+    Route::post('import/{issue}/publish', [ImportController::class, 'publishOne'])->name('import.publish-one');
     Route::get('proxy', [ImportController::class, 'proxy'])->name('proxy');
 
     Route::get('readers', [ReaderController::class, 'index'])->name('readers.index');
@@ -54,6 +55,13 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('entries/periods', [ContributionController::class, 'periods'])->name('periods.index');
     Route::get('entries/periods/{key}', [ContributionController::class, 'editPeriod'])->where('key', '\d{4}-\d{2}')->name('periods.edit');
     Route::put('entries/periods/{key}', [ContributionController::class, 'updatePeriod'])->where('key', '\d{4}-\d{2}')->name('periods.update');
+    Route::put('entries/sections', [ContributionController::class, 'sections'])->name('entries.sections');
+    Route::get('entries/topics', [ContributionController::class, 'topics'])->name('topics.index');
+    Route::get('entries/topics/new', [ContributionController::class, 'createTopic'])->name('topics.create');
+    Route::post('entries/topics', [ContributionController::class, 'saveTopic'])->name('topics.store');
+    Route::get('entries/topics/{topic}', [ContributionController::class, 'editTopic'])->name('topics.edit');
+    Route::put('entries/topics/{topic}', [ContributionController::class, 'saveTopic'])->name('topics.update');
+    Route::delete('entries/topics/{topic}', [ContributionController::class, 'destroyTopic'])->name('topics.destroy');
     Route::get('entries/{entry}', [ContributionController::class, 'show'])->name('entries.show');
     Route::put('entries/{entry}', [ContributionController::class, 'update'])->name('entries.update');
     Route::get('entries/{entry}/file', [ContributionController::class, 'file'])->name('entries.file');

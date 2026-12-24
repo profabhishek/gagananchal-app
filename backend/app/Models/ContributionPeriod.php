@@ -11,8 +11,6 @@ class ContributionPeriod extends Model
 {
     public const TZ = 'Asia/Kolkata';
 
-    public const MAX_TOPICS = 6;
-
     /** Periods shown ahead of the current one. */
     private const AHEAD = 6;
 
@@ -20,11 +18,11 @@ class ContributionPeriod extends Model
 
     private const EN = [1 => 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-    protected $fillable = ['year', 'start_month', 'is_open', 'topics', 'last_date', 'notified_at'];
+    protected $fillable = ['year', 'start_month', 'is_open', 'last_date', 'notified_at'];
 
     protected function casts(): array
     {
-        return ['year' => 'integer', 'start_month' => 'integer', 'is_open' => 'boolean', 'topics' => 'array', 'last_date' => 'date:Y-m-d', 'notified_at' => 'datetime'];
+        return ['year' => 'integer', 'start_month' => 'integer', 'is_open' => 'boolean', 'last_date' => 'date:Y-m-d', 'notified_at' => 'datetime'];
     }
 
     public function contributions(): HasMany
@@ -63,13 +61,7 @@ class ContributionPeriod extends Model
         }
         $ended = $this->last_date && self::today()->toDateString() > $this->last_date->toDateString();
 
-        return $this->is_open && ! $ended && $this->topicList() ? 'open' : 'closed';
-    }
-
-    /** @return list<array{no:int, hi:string, en:string}> */
-    public function topicList(): array
-    {
-        return array_values($this->topics ?? []);
+        return $this->is_open && ! $ended ? 'open' : 'closed';
     }
 
     /**
@@ -87,7 +79,7 @@ class ContributionPeriod extends Model
 
         $out = [];
         for ($d = $from; $d->lessThanOrEqualTo($to); $d = $d->addMonths(2)) {
-            $out[] = $saved->get($d->format('Y-m')) ?? new self(['year' => $d->year, 'start_month' => $d->month, 'is_open' => false, 'topics' => []]);
+            $out[] = $saved->get($d->format('Y-m')) ?? new self(['year' => $d->year, 'start_month' => $d->month, 'is_open' => false]);
         }
 
         return $out;
@@ -101,7 +93,8 @@ class ContributionPeriod extends Model
             'label_en' => $this->label('en'),
             'state' => $this->state(),
             'last_date' => $this->last_date?->toDateString(),
-            'topics' => $this->state() === 'open' ? $this->topicList() : [],
+            // app version 1.2.0 cannot send an entry without choosing a topic; newer versions ignore this
+            'topics' => $this->state() === 'open' ? [['no' => 1, 'hi' => 'मौलिक रचना (कोई भी विषय)', 'en' => 'Original work (any subject)']] : [],
         ];
     }
 }

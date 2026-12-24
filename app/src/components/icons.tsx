@@ -170,3 +170,16 @@ export const PenIcon = ({ size = 24, color }: P) => (
     <Path d="M4 20l1.2-4.6L16.4 4.2a1.6 1.6 0 0 1 2.3 0l1.1 1.1a1.6 1.6 0 0 1 0 2.3L8.6 18.8 4 20zM14.2 6.4l3.4 3.4" stroke={color} strokeWidth={2} strokeLinejoin="round" />
   </Svg>
 );
+
+export const CalendarIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x={3.8} y={5.5} width={16.4} height={14.7} rx={2} stroke={color} strokeWidth={2} />
+    <Path d="M4 10h16M8.2 3.5v4M15.8 3.5v4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+  </Svg>
+);
+
+export const TopicIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.7 10.7c.8.7 1.2 1.3 1.2 2.3h5c0-1 .4-1.6 1.2-2.3A6 6 0 0 0 12 3z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);

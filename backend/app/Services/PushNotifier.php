@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ContributionPeriod;
+use App\Models\ContributionTopic;
 use App\Models\Device;
 use App\Models\Issue;
 use Illuminate\Support\Facades\Http;
@@ -37,6 +38,17 @@ class PushNotifier
             $period->label('hi').' अंक के लिए अपना लेख या कविता भेजें।',
             'Send your article or poem for the '.$period->label('en').' issue.',
             ['screen' => 'submit', 'period' => $period->key()],
+        );
+    }
+
+    public function topicOpened(ContributionTopic $topic): array
+    {
+        return $this->broadcast(
+            'रचनाएँ आमंत्रित हैं',
+            'Entries are open',
+            'विषय: '.$topic->title_hi.'। अपना लेख या कविता भेजें।',
+            'Topic: '.$topic->title_en.'. Send your article or poem.',
+            ['screen' => 'submit', 'topic' => $topic->id],
         );
     }
 

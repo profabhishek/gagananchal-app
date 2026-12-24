@@ -42,9 +42,10 @@ export default function MyEntriesScreen() {
               <Text selectable style={[styles.reg, { color: theme.primary }]}>
                 {e.reg_no}
               </Text>
-              <Text style={[styles.topic, { color: theme.ink }]}>{lang === 'hi' ? e.topic_hi : e.topic_en}</Text>
+              <Text style={[styles.topic, { color: theme.ink }]}>{(lang === 'hi' ? e.topic_hi : e.topic_en) ?? (lang === 'hi' ? e.period_hi : e.period_en)}</Text>
               <Text style={[styles.meta, { color: theme.muted }]}>
-                {t(e.kind)} · {lang === 'hi' ? e.period_hi : e.period_en}
+                {t(e.kind)}
+                {!!e.topic_hi && ` · ${lang === 'hi' ? e.period_hi : e.period_en}`}
               </Text>
               <Text style={[styles.meta, { color: theme.muted }]}>
                 {t('submittedOn')}: {formatDate(e.submitted_at, lang)}

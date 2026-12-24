@@ -146,13 +146,9 @@ After any later change to `.env`, run `sudo -u apache php artisan config:cache` 
 - https://iccr.gov.in/gagananchal-app/admin should show the login page.
 - The Drupal site still works as before.
 
-### 7. Import the existing issues (once)
+### 7. Import the existing issues
 
-1. Admin → **Import from website** → **Read issues from the website** → **Create these issues**.
-2. **Convert all waiting issues.** About 1–2 hours for 56 issues; keep the tab open.
-3. Check a few, then **Publish all converted issues**. No notification is sent for these.
-
-Open the admin through `https://iccr.gov.in/...`, not the server IP, so the browser can fetch the website PDFs directly.
+Admin → **Import** → **Import all issues**. One button reads the list on iccr.gov.in, skips the issues that are already here, converts each PDF in the browser and shows it in the app, without notifications. All 56 issues can take 1–2 hours: keep the tab open and the computer awake (other tabs can be used). If it stops, press the button again; it continues where it left off.
 
 ### Updating later
 

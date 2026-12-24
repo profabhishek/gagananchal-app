@@ -6,13 +6,17 @@ import { API_URL } from './config';
 import type { PickedFile } from './form-api';
 import { request } from './http';
 
-/** Articles and poems: which bi-monthly periods are open, and sending an entry. */
+/** Articles and poems, sent either for a two-month issue or on a topic: what is open, and sending an entry. */
 
-export type Topic = { no: number; hi: string; en: string };
-export type Period = { key: string; label_hi: string; label_en: string; state: 'past' | 'open' | 'closed'; last_date: string | null; topics: Topic[] };
+/** A topic open for entries; it has no months. */
+export type Topic = { id: number; hi: string; en: string; last_date: string | null };
+export type Period = { key: string; label_hi: string; label_en: string; state: 'past' | 'open' | 'closed'; last_date: string | null };
 export type EntryConfig = {
   open: boolean;
+  /** switched on and off by the admin */
+  sections?: { entries: boolean; scholar_form: boolean };
   periods: Period[];
+  topics?: Topic[];
   max_file_bytes: number;
   extensions: string[];
   max_text: number;
@@ -21,10 +25,11 @@ export type EntryConfig = {
 };
 export type SentEntry = {
   reg_no: string;
+  section?: 'period' | 'topic';
   period_hi: string;
   period_en: string;
-  topic_hi: string;
-  topic_en: string;
+  topic_hi: string | null;
+  topic_en: string | null;
   kind: 'article' | 'poem';
   has_file: boolean;
   submitted_at: string;
@@ -44,8 +49,18 @@ export const entriesApi = {
   },
 };
 
-type Ctx = { config: EntryConfig | null; open: Period[]; refresh: () => Promise<void> };
-const EntriesContext = createContext<Ctx>({ config: null, open: [], refresh: async () => {} });
+type Ctx = {
+  config: EntryConfig | null;
+  /** two-month issues open for entries */
+  periods: Period[];
+  /** topics open for entries */
+  topics: Topic[];
+  isOpen: boolean;
+  sections: { entries: boolean; scholar_form: boolean };
+  refresh: () => Promise<void>;
+};
+const BOTH = { entries: true, scholar_form: true };
+const EntriesContext = createContext<Ctx>({ config: null, periods: [], topics: [], isOpen: false, sections: BOTH, refresh: async () => {} });
 
 /** Loaded at start and whenever the reader comes back to the app, for the Home banner and the dot on the tab. */
 export function EntriesProvider({ children }: { children: ReactNode }) {
@@ -73,7 +88,12 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [refresh]);
 
-  const value = useMemo<Ctx>(() => ({ config, open: (config?.periods ?? []).filter((p) => p.state === 'open'), refresh }), [config, refresh]);
+  const value = useMemo<Ctx>(() => {
+    const sections = config?.sections ?? BOTH;
+    const periods = sections.entries ? (config?.periods ?? []).filter((p) => p.state === 'open') : [];
+    const topics = sections.entries ? (config?.topics ?? []) : [];
+    return { config, periods, topics, isOpen: periods.length + topics.length > 0, sections, refresh };
+  }, [config, refresh]);
   return <EntriesContext.Provider value={value}>{children}</EntriesContext.Provider>;
 }
 

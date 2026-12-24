@@ -12,7 +12,7 @@ export { AppErrorBoundary as ErrorBoundary } from '@/components/error-boundary';
 /** Bottom menu: Home · Submit · Institutions · Profile. A dot marks Submit while entries are open. */
 export default function TabsLayout() {
   const { theme, t } = useSettings();
-  const { open } = useEntries();
+  const { isOpen } = useEntries();
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, Platform.OS === 'android' ? 8 : 6);
 
@@ -44,11 +44,11 @@ export default function TabsLayout() {
         name="form"
         options={{
           title: t('tabForm'),
-          tabBarAccessibilityLabel: open.length ? `${t('tabForm')}, ${t('entriesOpen')}` : t('tabForm'),
+          tabBarAccessibilityLabel: isOpen ? `${t('tabForm')}, ${t('entriesOpen')}` : t('tabForm'),
           tabBarIcon: ({ color, focused }) => (
             <View>
               <FormIcon color={String(color)} filled={focused} />
-              {open.length > 0 && <View style={{ position: 'absolute', top: -3, right: -5, width: 11, height: 11, borderRadius: 6, backgroundColor: '#D32F2F', borderWidth: 1.5, borderColor: theme.surface }} />}
+              {isOpen && <View style={{ position: 'absolute', top: -3, right: -5, width: 11, height: 11, borderRadius: 6, backgroundColor: '#D32F2F', borderWidth: 1.5, borderColor: theme.surface }} />}
             </View>
           ),
         }}

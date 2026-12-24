@@ -109,7 +109,41 @@ class GagananchalFlowTest extends TestCase
         $this->assertSame('2-3', $first->issue_no);
         $this->assertSame('March-June', $first->period);
         $this->assertTrue(Issue::where('is_special', true)->exists());
-        $this->actingAs($admin)->get('/admin/import')->assertOk()->assertSee('2 waiting');
+        $this->actingAs($admin)->get('/admin/import')->assertOk()->assertSee('Continue the import');
+
+        // one issue at a time is shown in the app, once converted
+        $this->actingAs($admin)->postJson("/admin/import/{$first->id}/publish")->assertStatus(422);
+        $first->update(['page_count' => 5, 'status' => 'ready']);
+        $this->actingAs($admin)->postJson("/admin/import/{$first->id}/publish")->assertOk();
+        $this->assertTrue($first->fresh()->isPublished());
+    }
+
+    /** Every title on the website on 24 December 2026. */
+    public function test_import_of_the_whole_website_list(): void
+    {
+        $list = json_decode(file_get_contents(base_path('tests/fixtures/website-issues.json')), true);
+        $this->assertCount(56, $list);
+        // two of them were added by hand before, one not converted yet
+        Issue::create(['title' => 'Gagananchal', 'period' => 'March-June', 'year' => 2026, 'volume' => 49, 'issue_no' => '2-3', 'page_count' => 200, 'status' => 'published']);
+        $half = Issue::create(['title' => 'Jan', 'period' => 'January-February', 'year' => 2026, 'page_count' => 0]);
+
+        $rows = array_map(fn ($r, $i) => ['title' => $r[0], 'released' => $r[1], 'volume' => $r[2], 'url' => "https://iccr.gov.in/sites/default/files/$i.pdf"], $list, array_keys($list));
+        $this->actingAs($this->admin())->postJson('/admin/import', ['rows' => $rows])->assertOk()
+            ->assertJson(['created' => 54, 'skipped' => 2])->assertJsonCount(55, 'pending');
+        $this->assertNotNull($half->fresh()->source_url);
+
+        $got = Issue::whereNotNull('source_url')->where('title', '!=', 'Jan')->get()->keyBy('title');
+        foreach ($list as $i => [$title, , , $period, $year, $volume, $no]) {
+            if ($i > 1) {
+                $x = $got[$title];
+                $this->assertSame([$period, $year, $volume, $no], [$x->period, $x->year, $x->volume, $x->issue_no], $title);
+            }
+        }
+        // newest first, as on the website (the special issue has only its release date)
+        $order = Issue::whereNotNull('source_url')->where('title', '!=', 'Jan')->where('is_special', false)->newestFirst()->pluck('sort_order')->all();
+        $this->assertSame(202509, $order[0]);
+        $this->assertSame(201307, end($order));
+        $this->assertNotContains(0, $order);
     }
 
     public function test_proxy_only_allows_iccr(): void

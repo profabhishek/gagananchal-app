@@ -52,7 +52,8 @@ async function renderPage(pdf, n, width) {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvasContext: ctx, viewport }).promise;
+  // 'print' draws without waiting for screen refreshes, so it keeps going while another browser tab is open
+  await page.render({ canvasContext: ctx, viewport, intent: 'print' }).promise;
   page.cleanup();
   return canvas;
 }

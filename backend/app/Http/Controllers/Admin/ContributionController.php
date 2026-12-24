@@ -5,17 +5,20 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Contribution;
 use App\Models\ContributionPeriod;
+use App\Models\ContributionTopic;
 use App\Services\PushNotifier;
 use App\Support\Csv;
+use App\Support\SubmitSections;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Articles and poems sent from the app, and the bi-monthly periods they are invited for. */
+/** Articles and poems sent from the app, and the two-month issues and topics they are invited for. */
 class ContributionController extends Controller
 {
     public function index(Request $request): View
@@ -27,7 +30,12 @@ class ContributionController extends Controller
             'filters' => $filters,
             'periods' => ContributionPeriod::has('contributions')->orderByDesc('year')->orderByDesc('start_month')->get(),
             'countries' => Contribution::whereNotNull('country')->distinct()->orderBy('country')->pluck('country'),
-            'open' => array_values(array_filter(ContributionPeriod::calendar(), fn ($p) => $p->state() === 'open')),
+            'topics' => ContributionTopic::has('contributions')->orderBy('id')->get(),
+            'open' => [
+                ...array_map(fn ($p) => $p->label(), array_values(array_filter(ContributionPeriod::calendar(), fn ($p) => $p->state() === 'open'))),
+                ...ContributionTopic::accepting()->orderBy('id')->pluck('title_hi'),
+            ],
+            'sections' => SubmitSections::states(),
         ]);
     }
 
@@ -68,38 +76,38 @@ class ContributionController extends Controller
     public function export(Request $request): StreamedResponse
     {
         return Csv::download('gagananchal-entries-'.now()->format('Y-m-d').'.csv',
-            ['Registration ID', 'Period', 'Topic (Hindi)', 'Topic (English)', 'Type', 'Name', 'E-mail', 'Mobile', 'City', 'State', 'Country', 'Text', 'File', 'Status', 'Note', 'Sent on'],
+            ['Registration ID', 'Issue', 'Topic (Hindi)', 'Topic (English)', 'Type', 'Name', 'E-mail', 'Mobile', 'City', 'State', 'Country', 'Text', 'File', 'Status', 'Note', 'Sent on'],
             $this->query($this->filters($request))->with('period'),
             fn (Contribution $e) => [
-                $e->reg_no, $e->period->label(), $e->topic_hi, $e->topic_en, ucfirst($e->kind), $e->name, $e->email, $e->displayPhone(),
+                $e->reg_no, $e->sectionLabel(), $e->topic_hi, $e->topic_en, ucfirst($e->kind), $e->name, $e->email, $e->displayPhone(),
                 $e->city, $e->state, $e->country, mb_substr((string) $e->body, 0, 30000), $e->file_name, Contribution::STATUSES[$e->status] ?? $e->status, $e->admin_note,
                 $e->created_at?->timezone('Asia/Kolkata')->format('Y-m-d H:i'),
             ]);
     }
 
+    /** Shows or hides a section of the Submit tab in the app. */
+    public function sections(Request $request): RedirectResponse
+    {
+        $request->validate(['section' => ['required', Rule::in(array_keys(SubmitSections::ALL))], 'on' => ['required', 'boolean']]);
+        $key = $request->input('section');
+        $on = $request->boolean('on');
+        SubmitSections::set($key, $on);
+
+        return back()->with('status', '“'.SubmitSections::ALL[$key].'” is now '.($on ? 'on' : 'off').' in the app.');
+    }
+
     public function periods(): View
     {
-        $periods = ContributionPeriod::calendar();
-        $counts = Contribution::selectRaw('contribution_period_id AS p, COUNT(*) AS c')->groupBy('p')->pluck('c', 'p');
-
-        return view('admin.contributions.periods', ['periods' => $periods, 'counts' => $counts]);
+        return view('admin.contributions.periods', [
+            'periods' => ContributionPeriod::calendar(),
+            'counts' => Contribution::whereNotNull('contribution_period_id')->selectRaw('contribution_period_id AS p, COUNT(*) AS c')->groupBy('p')->pluck('c', 'p'),
+            'enabled' => SubmitSections::enabled('entries'),
+        ]);
     }
 
     public function editPeriod(string $key): View
     {
-        $period = $this->findPeriod($key);
-        // a new period starts with the topics used last time, to edit or keep
-        $topics = $period->topicList();
-        $copied = false;
-        if (! $topics && ! $period->exists) {
-            $last = ContributionPeriod::whereNotNull('topics')->orderByDesc('year')->orderByDesc('start_month')->first();
-            $topics = $last?->topicList() ?? [];
-            $copied = (bool) $topics;
-        }
-
-        return view('admin.contributions.period', [
-            'period' => $period, 'topics' => collect($topics)->keyBy('no'), 'copied' => $copied,
-        ]);
+        return view('admin.contributions.period', ['period' => $this->findPeriod($key)]);
     }
 
     public function updatePeriod(Request $request, string $key, PushNotifier $push): RedirectResponse
@@ -108,44 +116,89 @@ class ContributionController extends Controller
         if ($period->isPast()) {
             return back()->withErrors(['period' => 'This period is over and can no longer be opened.']);
         }
+        $data = $this->validateOpening($request);
+        $period->fill(['is_open' => $request->boolean('is_open'), 'last_date' => $data['last_date'] ?? null])->save();
+
+        return redirect()->route('admin.periods.index')->with('status', $this->saved($request, $period, $period->label(), fn () => $push->periodOpened($period)));
+    }
+
+    public function topics(): View
+    {
+        return view('admin.contributions.topics', [
+            'topics' => ContributionTopic::withCount('contributions')->orderBy('id')->get(),
+            'enabled' => SubmitSections::enabled('entries'),
+        ]);
+    }
+
+    public function createTopic(): View
+    {
+        return view('admin.contributions.topic', ['topic' => new ContributionTopic(['is_open' => true])]);
+    }
+
+    public function editTopic(ContributionTopic $topic): View
+    {
+        return view('admin.contributions.topic', ['topic' => $topic]);
+    }
+
+    /** Creates a topic, or saves an existing one. */
+    public function saveTopic(Request $request, PushNotifier $push, ?ContributionTopic $topic = null): RedirectResponse
+    {
+        $names = $request->validate([
+            'title_hi' => ['nullable', 'required_without:title_en', 'string', 'max:200'],
+            'title_en' => ['nullable', 'string', 'max:200'],
+        ], ['title_hi.required_without' => 'Write the topic in Hindi or English.']);
+        $data = $this->validateOpening($request);
+        $hi = trim((string) ($names['title_hi'] ?? ''));
+        $en = trim((string) ($names['title_en'] ?? ''));
+
+        $topic ??= new ContributionTopic;
+        // one language is enough; the app then shows it in both
+        $topic->fill(['title_hi' => $hi ?: $en, 'title_en' => $en ?: $hi, 'is_open' => $request->boolean('is_open'), 'last_date' => $data['last_date'] ?? null])->save();
+
+        return redirect()->route('admin.topics.index')->with('status', $this->saved($request, $topic, '“'.$topic->title_hi.'”', fn () => $push->topicOpened($topic)));
+    }
+
+    /** Entries already sent on the topic are kept, with the topic's name. */
+    public function destroyTopic(ContributionTopic $topic): RedirectResponse
+    {
+        $topic->delete();
+
+        return redirect()->route('admin.topics.index')->with('status', "The topic “{$topic->title_hi}” was deleted.");
+    }
+
+    private function validateOpening(Request $request): array
+    {
         $data = $request->validate([
-            'topics' => ['array', 'max:'.ContributionPeriod::MAX_TOPICS],
-            'topics.*.hi' => ['nullable', 'string', 'max:200'],
-            'topics.*.en' => ['nullable', 'string', 'max:200'],
             'last_date' => ['nullable', 'date_format:Y-m-d'],
             'is_open' => ['nullable', 'boolean'],
             'notify' => ['nullable', 'boolean'],
         ]);
-
-        $topics = [];
-        foreach (range(1, ContributionPeriod::MAX_TOPICS) as $no) {
-            $hi = trim((string) ($data['topics'][$no]['hi'] ?? ''));
-            $en = trim((string) ($data['topics'][$no]['en'] ?? ''));
-            if ($hi !== '' || $en !== '') {
-                // one language is enough; the app then shows it in both
-                $topics[] = ['no' => $no, 'hi' => $hi !== '' ? $hi : $en, 'en' => $en !== '' ? $en : $hi];
-            }
-        }
-        $open = $request->boolean('is_open');
-        if ($open && ! $topics) {
-            return back()->withInput()->withErrors(['topics' => 'Write at least one topic before opening the form.']);
-        }
-        if ($open && ! empty($data['last_date']) && $data['last_date'] < ContributionPeriod::today()->toDateString()) {
-            return back()->withInput()->withErrors(['last_date' => 'The last date has already passed.']);
+        if ($request->boolean('is_open') && ! empty($data['last_date']) && $data['last_date'] < ContributionPeriod::today()->toDateString()) {
+            throw ValidationException::withMessages(['last_date' => 'The last date has already passed.']);
         }
 
-        $period->fill(['topics' => $topics, 'is_open' => $open, 'last_date' => $data['last_date'] ?? null])->save();
+        return $data;
+    }
 
-        $message = $open ? 'Saved. The form is open in the app for '.$period->label().'.' : 'Saved. The form is closed for '.$period->label().'.';
-        if ($open && $request->boolean('notify')) {
-            $result = $push->periodOpened($period);
+    /** The message after saving; also notifies the readers when that was asked for. */
+    private function saved(Request $request, ContributionPeriod|ContributionTopic $item, string $label, callable $notify): string
+    {
+        if (! $item->is_open) {
+            return "Saved. Entries are closed for {$label}.";
+        }
+        if (! SubmitSections::enabled('entries')) {
+            return 'Saved, but “'.SubmitSections::ALL['entries'].'” is switched off, so readers do not see it yet. No notification was sent.';
+        }
+        $message = "Saved. Entries are open in the app for {$label}.";
+        if ($request->boolean('notify')) {
+            $result = $notify();
             if ($result['sent'] > 0) {
-                $period->update(['notified_at' => now()]);
+                $item->update(['notified_at' => now()]);
             }
             $message .= $result['error'] ? ' Notification not sent: '.$result['error'] : " Notification sent to {$result['sent']} phones.";
         }
 
-        return redirect()->route('admin.periods.index')->with('status', $message);
+        return $message;
     }
 
     private function findPeriod(string $key): ContributionPeriod
@@ -164,7 +217,7 @@ class ContributionController extends Controller
 
         return [
             'q' => $str('q'),
-            'period' => ctype_digit($str('period')) ? $str('period') : '',
+            'for' => preg_match('/^(topics|[pt]\d{1,18})$/', $str('for')) ? $str('for') : '',   // p12 = a period, t3 = a topic
             'kind' => in_array($str('kind'), ['article', 'poem'], true) ? $str('kind') : '',
             'status' => isset(Contribution::STATUSES[$str('status')]) ? $str('status') : '',
             'country' => $str('country'),
@@ -178,7 +231,8 @@ class ContributionController extends Controller
                 $term = '%'.addcslashes($f['q'], '%_\\').'%';
                 $q->where(fn ($w) => $w->where('name', 'like', $term)->orWhere('email', 'like', $term)->orWhere('reg_no', 'like', $term)->orWhere('phone', 'like', $term)->orWhere('city', 'like', $term));
             })
-            ->when($f['period'] !== '', fn ($q) => $q->where('contribution_period_id', $f['period']))
+            ->when($f['for'] === 'topics', fn ($q) => $q->whereNull('contribution_period_id'))
+            ->when(preg_match('/^([pt])(\d+)$/', $f['for'], $m) === 1, fn ($q) => $q->where($m[1] === 'p' ? 'contribution_period_id' : 'contribution_topic_id', (int) $m[2]))
             ->when($f['kind'] !== '', fn ($q) => $q->where('kind', $f['kind']))
             ->when($f['status'] !== '', fn ($q) => $q->where('status', $f['status']))
             ->when($f['country'] !== '', fn ($q) => $q->where('country', $f['country']));
