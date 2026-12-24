@@ -150,6 +150,8 @@ After any later change to `.env`, run `sudo -u apache php artisan config:cache` 
 
 Admin → **Import** → **Import all issues**. One button reads the list on iccr.gov.in, skips the issues that are already here, converts each PDF in the browser and shows it in the app, without notifications. All 56 issues can take 1–2 hours: keep the tab open and the computer awake (other tabs can be used). If it stops, press the button again; it continues where it left off.
 
+Open the admin through `https://iccr.gov.in/...`, not the server IP, so the browser can fetch the website PDFs directly.
+
 ### Updating later
 
 Upload the changed files, then:
