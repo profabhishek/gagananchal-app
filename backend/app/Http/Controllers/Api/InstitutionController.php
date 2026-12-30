@@ -13,7 +13,6 @@ class InstitutionController extends Controller
     {
         $items = Institution::active()->ordered()->get()->map->toApi()->values();
 
-        return response()->json(['ok' => true, 'data' => $items])
-            ->header('Cache-Control', 'public, max-age=300');
+        return response()->json(['ok' => true, 'data' => $items]);
     }
 }

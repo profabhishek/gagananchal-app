@@ -18,6 +18,7 @@ Never commit `.env` files or database passwords.
 - **Feedback and suggestions** (Profile tab) on any of the last three published issues. Admin → Feedback shows, filters, exports and deletes it.
 - **My submissions** lists entries for an issue, entries on a topic, and feedback, with everything written in each form.
 - The **name** (and mobile number) typed in any form also updates the reader's profile.
+- **Every issue opening the same pages** is fixed: Apache's cache on the ICCR server mixed up the API's addresses, so the backend now marks every reply `no-store` (`backend/app/Http/Middleware/NeverCache.php`). Keep it.
 - **Zoom** buttons in the reader, and pinch directly on the page.
 
 ## Version 1.2 (December 2026)

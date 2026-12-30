@@ -65,7 +65,7 @@ class IssueController extends Controller
             ],
             // Lets the app know if anything changed since its last visit.
             'last_updated' => optional(Issue::published()->max('updated_at'), fn ($v) => (string) $v),
-        ])->header('Cache-Control', 'public, max-age=300');
+        ]);
     }
 
     /** GET /api/v1/filters — years and volumes that have published issues. */
@@ -77,7 +77,7 @@ class IssueController extends Controller
             'years' => (clone $published)->whereNotNull('year')->distinct()->orderByDesc('year')->pluck('year'),
             'volumes' => (clone $published)->whereNotNull('volume')->distinct()->orderByDesc('volume')->pluck('volume'),
             'has_special' => (clone $published)->where('is_special', true)->exists(),
-        ])->header('Cache-Control', 'public, max-age=300');
+        ]);
     }
 
     /** GET /api/v1/issues/{id} — one issue with all of its page images. */
@@ -95,7 +95,7 @@ class IssueController extends Controller
                     'h' => $p->height,
                 ])->values(),
             ],
-        ])->header('Cache-Control', 'public, max-age=300');
+        ]);
     }
 
     private function summary(Issue $issue): array

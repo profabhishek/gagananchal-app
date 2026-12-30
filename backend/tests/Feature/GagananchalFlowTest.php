@@ -160,6 +160,18 @@ class GagananchalFlowTest extends TestCase
         $this->assertDatabaseCount('devices', 1);
     }
 
+    /** Apache's cache on the ICCR server mixes up our addresses, so it must never store a reply. */
+    public function test_no_reply_may_be_stored_by_the_servers_cache(): void
+    {
+        $issue = Issue::create(['title' => 'A', 'status' => 'published', 'page_count' => 1]);
+        foreach (['/api/v1/issues', "/api/v1/issues/{$issue->id}", '/api/v1/issues/999', '/api/v1/filters', '/api/v1/institutions', '/api/v1/contributions/config',
+            '/api/v1/feedback/issues', "/api/v1/issues/{$issue->id}/social", "/api/v1/issues/{$issue->id}/comments", "/read/{$issue->id}", '/account-deletion', '/admin/login'] as $url) {
+            $cc = (string) $this->get($url, ['Accept' => 'application/json'])->headers->get('Cache-Control');
+            $this->assertStringContainsString('no-store', $cc, $url);
+            $this->assertStringNotContainsString('public', $cc, $url);
+        }
+    }
+
     public function test_admin_redirects_are_full_urls(): void
     {
         // Route::redirect() sends a bare "/admin/issues", which drops the /gagananchal-app folder
