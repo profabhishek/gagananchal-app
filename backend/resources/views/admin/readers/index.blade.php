@@ -16,7 +16,7 @@
 <div class="stats">
     <div class="stat"><b>{{ number_format($stats['users']) }}</b>Logged-in readers</div>
     <div class="stat"><b>{{ number_format($stats['google']) }}</b>via Google</div>
-    <div class="stat"><b>{{ number_format($stats['phone']) }}</b>via mobile OTP</div>
+    @if ($stats['phone'])<div class="stat"><b>{{ number_format($stats['phone']) }}</b>via mobile OTP (old)</div>@endif
     <div class="stat"><b>{{ number_format($stats['email']) }}</b>via e-mail OTP</div>
     <div class="stat"><b>{{ number_format($stats['gps']) }}</b>with GPS location</div>
     <div class="stat"><b>{{ number_format($stats['installs']) }}</b>App installs <small class="muted">({{ $stats['android'] }} Android · {{ $stats['ios'] }} iPhone)</small></div>
@@ -48,7 +48,7 @@
         <select name="login">
             <option value="">Any login</option>
             <option value="google" @selected($filters['login'] === 'google')>Google</option>
-            <option value="phone" @selected($filters['login'] === 'phone')>Mobile OTP</option>
+            @if ($stats['phone'])<option value="phone" @selected($filters['login'] === 'phone')>Mobile OTP (old)</option>@endif
             <option value="email" @selected($filters['login'] === 'email')>E-mail OTP</option>
         </select>
     </div>
@@ -91,7 +91,7 @@
                 <td>
                     <b>{{ $u->name ?: '—' }}</b>
                     @if ($u->email)<div class="muted">{{ $u->email }}</div>@endif
-                    @if ($u->displayPhone())<div class="muted">{{ $u->displayPhone() }}@if (! $u->phone) <small>(not verified)</small>@endif</div>@endif
+                    @if ($u->displayPhone())<div class="muted">{{ $u->displayPhone() }}</div>@endif
                 </td>
                 <td><span class="badge {{ $u->login_method === 'google' ? 'ready' : 'published' }}">{{ $u->loginLabel() }}</span></td>
                 <td>

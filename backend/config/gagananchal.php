@@ -43,38 +43,17 @@ return [
     // Shown on the account-deletion page and in the app.
     'support_email' => env('GAGAN_SUPPORT_EMAIL'),
 
-    // ---- Mobile OTP login (Android app) ----
+    // ---- Login by e-mail OTP ----
     'otp' => [
         'length' => 6,
         'ttl_minutes' => (int) env('GAGAN_OTP_TTL_MINUTES', 5),
         'max_attempts' => 5,
-        'resend_seconds' => 60,       // one SMS per number per minute
-        'max_per_hour' => 5,          // per number
+        'resend_seconds' => 60,       // one e-mail per address per minute
+        'max_per_hour' => 5,          // per address
         'max_per_ip_hour' => 20,
-        // Must match the DLT-approved template word for word; {otp} is replaced by the code.
-        'message' => env('GAGAN_OTP_MESSAGE', '{otp} is your OTP to log in to the Gagananchal app. It is valid for 5 minutes. - ICCR'),
-        // For Google Play's reviewers (Play Console → App access). Leave empty to switch off.
-        'test_email' => env('GAGAN_TEST_EMAIL'),   // for Apple's reviewers, same code as the test number
-        'test_phone' => env('GAGAN_TEST_PHONE'),   // 10 digits, e.g. 9999999999
+        // For Google's and Apple's reviewers (Play Console → App content → Sign-in details). Leave empty to switch off.
+        'test_email' => env('GAGAN_TEST_EMAIL'),   // no mail is sent to this address
         'test_code' => env('GAGAN_TEST_OTP'),      // 6 digits
-    ],
-
-    // ---- SMS gateway: "nic" (NIC SMS gateway) or "log" (writes the SMS to storage/logs; for testing) ----
-    'sms' => [
-        'driver' => env('GAGAN_SMS_DRIVER', 'log'),
-        // Countries the gateway delivers to. Readers elsewhere get their OTP by e-mail.
-        'countries' => $list(env('GAGAN_SMS_COUNTRIES', 'IN')),
-        'nic' => [
-            'endpoint' => env('NIC_SMS_ENDPOINT', 'https://smsgw.sms.gov.in/failsafe/HttpLink'),
-            'username' => env('NIC_SMS_USERNAME'),
-            'pin' => env('NIC_SMS_PIN'),
-            'sender_id' => env('NIC_SMS_SENDER_ID'),        // "signature", e.g. ICCRIN
-            'dlt_entity_id' => env('NIC_SMS_DLT_ENTITY_ID'),
-            'dlt_template_id' => env('NIC_SMS_DLT_TEMPLATE_ID'),
-            'msg_type' => env('NIC_SMS_MSG_TYPE'),          // "PM" for the Onextel gateway (api1.sms.gov.in); empty otherwise
-            'method' => env('NIC_SMS_METHOD', 'get'),       // get | post (Onextel's guide uses post)
-            'timeout' => 15,
-        ],
     ],
 
     // ---- Google login (Android app). Comma-separated OAuth client IDs whose tokens are accepted:

@@ -3,21 +3,14 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { ChevronDown } from '@/components/icons';
-import { SelectSheet } from '@/components/select-sheet';
 import { useAuth } from '@/lib/auth';
 import { PRIVACY_URL } from '@/lib/config';
-import { useEntries } from '@/lib/contributions';
-import { COUNTRIES } from '@/lib/countries';
-import { checkMobile, EMAIL_RE } from '@/lib/form-api';
+import { EMAIL_RE } from '@/lib/form-api';
 import { googleAvailable } from '@/lib/google-auth';
 import { ApiError } from '@/lib/http';
 import type { StringKey } from '@/lib/i18n';
-import { countryByIso, deviceCountry } from '@/lib/phone';
 import { useSettings } from '@/lib/settings';
 import { FONTS, type Theme } from '@/lib/themes';
-
-const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.iso, label: c.name, hint: `+${c.code}` }));
 
 function errorText(e: unknown, t: (k: StringKey) => string): string {
   if (e instanceof ApiError) {
@@ -28,19 +21,11 @@ function errorText(e: unknown, t: (k: StringKey) => string): string {
   return t('somethingWrong');
 }
 
-/**
- * Login with Google (Android), a mobile OTP or an e-mail OTP. SMS reaches only some countries
- * (India for now), so readers elsewhere enter their number and get the OTP by e-mail.
- */
+/** Login with an OTP sent by e-mail. The Google button appears only when a Google client ID is set in app.json. */
 export function LoginForm({ title, intro }: { title: string; intro: string }) {
   const { theme, t } = useSettings();
   const auth = useAuth();
-  const smsCountries = useEntries().config?.sms_countries ?? ['IN'];
-  const [method, setMethod] = useState<'phone' | 'email'>('phone');
-  const [iso, setIso] = useState(deviceCountry);
-  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [sheet, setSheet] = useState(false);
   const [otp, setOtp] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [wait, setWait] = useState(0);
@@ -56,25 +41,18 @@ export function LoginForm({ title, intro }: { title: string; intro: string }) {
     return () => clearTimeout(timer);
   }, [wait]);
 
-  const country = countryByIso(iso);
-  const bySms = method === 'phone' && smsCountries.includes(iso);
   const mail = email.trim().toLowerCase();
 
   const send = async () => {
-    const number = checkMobile(country, phone, true); // the reviewers' test number can be 9999999999; the OTP proves the rest
-    if (method === 'phone' && !number) {
-      setError(t(iso === 'IN' ? 'invalidMobile' : 'mobileLength'));
-      return;
-    }
-    if (!bySms && !EMAIL_RE.test(mail)) {
+    if (!EMAIL_RE.test(mail)) {
       setError(t('invalidEmail'));
       return;
     }
     setBusy('send');
     setError(null);
     try {
-      const res = bySms ? await auth.sendOtp(number ?? '', iso) : await auth.sendEmailOtp(mail);
-      setSentTo(res.phone ?? res.email ?? '');
+      const res = await auth.sendEmailOtp(mail);
+      setSentTo(res.email ?? mail);
       setOtp('');
       setWait(res.resend_seconds || 60);
       setTimeout(() => otpRef.current?.focus(), 300);
@@ -94,9 +72,7 @@ export function LoginForm({ title, intro }: { title: string; intro: string }) {
     setBusy('verify');
     setError(null);
     try {
-      const number = checkMobile(country, phone, true); // the reviewers' test number can be 9999999999; the OTP proves the rest
-      if (bySms) await auth.verifyOtp(number ?? '', iso, code);
-      else await auth.verifyEmailOtp(mail, code, method === 'phone' && number ? { phone: number, country: iso } : undefined);
+      await auth.verifyEmailOtp(mail, code);
     } catch (e) {
       setError(errorText(e, t));
       setBusy(null);
@@ -143,81 +119,29 @@ export function LoginForm({ title, intro }: { title: string; intro: string }) {
             </>
           )}
 
-          <View style={[styles.segment, { borderColor: theme.line, backgroundColor: theme.surface }]}>
-            {(['phone', 'email'] as const).map((m) => (
-              <Pressable
-                key={m}
-                onPress={() => {
-                  setMethod(m);
-                  setError(null);
-                }}
-                style={[styles.segmentBtn, method === m && { backgroundColor: theme.primary }]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: method === m }}
-              >
-                <Text style={[styles.segmentText, { color: method === m ? theme.onPrimary : theme.ink }]}>{t(m === 'phone' ? 'loginMobile' : 'loginEmail')}</Text>
-              </Pressable>
-            ))}
+          <Text style={[styles.label, { color: theme.ink }]}>{t('email')}</Text>
+          <View style={[styles.inputBox, boxStyle]}>
+            <TextInput
+              value={email}
+              onChangeText={(v) => {
+                setEmail(v.trim());
+                setError(null);
+              }}
+              placeholder="name@example.com"
+              placeholderTextColor={theme.muted}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              maxLength={190}
+              style={[styles.input, { color: theme.ink }]}
+              onSubmitEditing={send}
+              returnKeyType="send"
+              accessibilityLabel={t('email')}
+            />
           </View>
-
-          {method === 'phone' && (
-            <>
-              <Text style={[styles.label, { color: theme.ink }]}>{t('mobileNumber')}</Text>
-              <View style={[styles.phoneBox, boxStyle]}>
-                <Pressable onPress={() => setSheet(true)} style={[styles.code, { borderRightColor: theme.line }]} accessibilityRole="button" accessibilityLabel={`${t('country')}: ${country?.name}`}>
-                  <Text style={[styles.prefix, { color: theme.ink }]}>
-                    {iso} +{country?.code}
-                  </Text>
-                  <ChevronDown color={theme.muted} />
-                </Pressable>
-                <TextInput
-                  value={phone}
-                  onChangeText={(v) => {
-                    setPhone(v.replace(/[^\d+ ]/g, '').slice(0, 18));
-                    setError(null);
-                  }}
-                  placeholder={iso === 'IN' ? '98765 43210' : ''}
-                  placeholderTextColor={theme.muted}
-                  keyboardType="phone-pad"
-                  autoComplete="tel-national"
-                  textContentType="telephoneNumber"
-                  maxLength={18}
-                  style={[styles.input, { color: theme.ink }]}
-                  onSubmitEditing={send}
-                  returnKeyType="send"
-                  accessibilityLabel={t('mobileNumber')}
-                />
-              </View>
-            </>
-          )}
-
-          {!bySms && (
-            <>
-              <Text style={[styles.label, { color: theme.ink, marginTop: method === 'phone' ? 16 : 0 }]}>{t('email')}</Text>
-              <View style={[styles.phoneBox, boxStyle]}>
-                <TextInput
-                  value={email}
-                  onChangeText={(v) => {
-                    setEmail(v.trim());
-                    setError(null);
-                  }}
-                  placeholder="name@example.com"
-                  placeholderTextColor={theme.muted}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="email"
-                  textContentType="emailAddress"
-                  maxLength={190}
-                  style={[styles.input, { color: theme.ink, letterSpacing: 0 }]}
-                  onSubmitEditing={send}
-                  returnKeyType="send"
-                  accessibilityLabel={t('email')}
-                />
-              </View>
-              <Text style={[styles.hint, { color: theme.muted }]}>{t(method === 'phone' ? 'foreignOtpHint' : 'emailHint')}</Text>
-            </>
-          )}
+          <Text style={[styles.hint, { color: theme.muted }]}>{t('emailHint')}</Text>
 
           {!!error && <Text style={[styles.error, { color: theme.primary }]}>{error}</Text>}
           <PrimaryButton theme={theme} label={t('sendOtp')} onPress={send} busy={busy === 'send'} disabled={!!busy || (wait > 0 && !!error)} />
@@ -227,7 +151,7 @@ export function LoginForm({ title, intro }: { title: string; intro: string }) {
           <Text style={[styles.label, { color: theme.ink }]}>{t('enterOtp')}</Text>
           <Text style={[styles.hint, { color: theme.muted, marginTop: 0, marginBottom: 8 }]}>
             {t('otpSentTo')} {sentTo}
-            {bySms ? '' : `\n${t('checkSpam')}`}
+            {`\n${t('checkSpam')}`}
           </Text>
           <TextInput
             ref={otpRef}
@@ -236,10 +160,10 @@ export function LoginForm({ title, intro }: { title: string; intro: string }) {
               const code = v.replace(/\D/g, '').slice(0, 6);
               setOtp(code);
               setError(null);
-              if (code.length === 6) verify(code); // also when the phone fills it from the SMS
+              if (code.length === 6) verify(code); // also when it is pasted or filled in by the phone
             }}
             keyboardType="number-pad"
-            autoComplete={bySms ? 'sms-otp' : 'one-time-code'}
+            autoComplete="one-time-code"
             textContentType="oneTimeCode"
             maxLength={6}
             style={[styles.otpInput, boxStyle, { color: theme.ink, borderColor: error ? theme.primary : theme.line }]}
@@ -262,7 +186,7 @@ export function LoginForm({ title, intro }: { title: string; intro: string }) {
               hitSlop={8}
               accessibilityRole="button"
             >
-              <Text style={[styles.link, { color: theme.primary }]}>{t(bySms ? 'changeNumber' : 'changeEmail')}</Text>
+              <Text style={[styles.link, { color: theme.primary }]}>{t('changeEmail')}</Text>
             </Pressable>
           </View>
         </>
@@ -274,19 +198,6 @@ export function LoginForm({ title, intro }: { title: string; intro: string }) {
           {t('privacy')}
         </Text>
       </Text>
-
-      <SelectSheet
-        visible={sheet}
-        title={t('country')}
-        options={COUNTRY_OPTIONS}
-        selected={iso}
-        searchPlaceholder={t('searchCountry')}
-        onSelect={(v) => {
-          setIso(v);
-          setError(null);
-        }}
-        onClose={() => setSheet(false)}
-      />
     </View>
   );
 }
@@ -328,13 +239,8 @@ const styles = StyleSheet.create({
   orRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 22 },
   orLine: { flex: 1, height: 1 },
   orText: { fontFamily: FONTS.body, fontSize: 14 },
-  phoneBox: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, height: 54 },
-  segment: { flexDirection: 'row', borderWidth: 1, borderRadius: 999, padding: 3, marginBottom: 18 },
-  segmentBtn: { flex: 1, height: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  segmentText: { fontFamily: FONTS.bodyBold, fontSize: 15 },
-  code: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: '64%', borderRightWidth: 1 },
-  prefix: { fontFamily: FONTS.bodyBold, fontSize: 16 },
-  input: { flex: 1, minWidth: 0, height: '100%', fontFamily: FONTS.bodyMedium, fontSize: 18, paddingHorizontal: 12, letterSpacing: 1, paddingVertical: 0 },
+  inputBox: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, height: 54 },
+  input: { flex: 1, minWidth: 0, height: '100%', fontFamily: FONTS.bodyMedium, fontSize: 18, paddingHorizontal: 14, paddingVertical: 0 },
   otpInput: { borderWidth: 1, height: 58, fontFamily: FONTS.bodyBold, fontSize: 26, letterSpacing: 12, textAlign: 'center', paddingVertical: 0 },
   primaryBtn: { height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center', marginTop: 18 },
   primaryText: { fontFamily: FONTS.bodyBold, fontSize: 17 },

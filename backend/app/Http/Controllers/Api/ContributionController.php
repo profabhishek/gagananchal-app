@@ -42,7 +42,7 @@ class ContributionController extends Controller
             'max_file_bytes' => self::maxFileBytes(),
             'extensions' => $cfg['extensions'],
             'max_text' => $cfg['max_text'],
-            'sms_countries' => config('gagananchal.sms.countries'),
+            'sms_countries' => [], // app 1.3.0 and older: nobody gets an OTP by SMS, so they ask for the e-mail address
         ])->header('Cache-Control', 'no-store');
     }
 
@@ -134,9 +134,7 @@ class ContributionController extends Controller
                 $entry->update(['reg_no' => $period
                     ? sprintf('GGN-%d%02d-%05d', $period->year, $period->start_month, $entry->id)
                     : sprintf('GGN-T%03d-%05d', $topic->id, $entry->id)]);
-                if (! $user->name) {
-                    $user->update(['name' => $entry->name]);
-                }
+                $user->useFormDetails($entry->name, $phone);
 
                 return $entry;
             });

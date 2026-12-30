@@ -10,13 +10,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 
-/** A reader who logged in with Google, a mobile OTP or an e-mail OTP. */
+/** A reader who logged in with an e-mail OTP or Google. Accounts made before version 1.4 may have a mobile number instead. */
 class AppUser extends Model implements AuthenticatableContract
 {
     use Authenticatable;
     use HasApiTokens;
 
-    /** Readers have no password or "remember me" column; they log in with Google or an SMS OTP. */
+    /** Readers have no password or "remember me" column; they log in with an e-mail OTP or Google. */
     public function getRememberTokenName()
     {
         return '';
@@ -47,15 +47,25 @@ class AppUser extends Model implements AuthenticatableContract
         return $this->hasMany(Device::class);
     }
 
-    /** The number used to log in, else the one typed with an e-mail login. */
+    /** The name and number typed in any form of the app become the profile's, so every form starts with the newest. */
+    public function useFormDetails(string $name, ?string $phone = null): void
+    {
+        $this->name = trim(preg_replace('/\s+/u', ' ', $name));
+        if ($phone && $phone !== $this->phone) {
+            $this->contact_phone = $phone;
+        }
+        $this->save();
+    }
+
+    /** The number typed in the last form, else the one an old account logged in with. */
     public function displayPhone(): ?string
     {
-        return Phone::display($this->phone ?: $this->contact_phone);
+        return Phone::display($this->contact_phone ?: $this->phone);
     }
 
     public function loginLabel(): string
     {
-        return ['google' => 'Google', 'email' => 'E-mail OTP'][$this->login_method] ?? 'Mobile OTP';
+        return ['google' => 'Google', 'email' => 'E-mail OTP'][$this->login_method] ?? 'Mobile OTP (old)';
     }
 
     public function locationLabel(): string
@@ -70,7 +80,7 @@ class AppUser extends Model implements AuthenticatableContract
             : null;
     }
 
-    /** Removes the account with its likes, comments, blocks, sessions and codes. Entries sent for publication stay, without the link. */
+    /** Removes the account with its likes, comments, feedback, blocks, sessions and codes. Entries sent for publication stay, without the link. */
     public function erase(): void
     {
         DB::transaction(function () {

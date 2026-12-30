@@ -38,6 +38,20 @@ export const SearchIcon = ({ size = 20, color }: P) => (
   </Svg>
 );
 
+export const ZoomInIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={10.5} cy={10.5} r={6.8} stroke={color} strokeWidth={2} />
+    <Path d="M15.6 15.6L20.5 20.5M10.5 7.6v5.8M7.6 10.5h5.8" stroke={color} strokeWidth={2} strokeLinecap="round" />
+  </Svg>
+);
+
+export const ZoomOutIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={10.5} cy={10.5} r={6.8} stroke={color} strokeWidth={2} />
+    <Path d="M15.6 15.6L20.5 20.5M7.6 10.5h5.8" stroke={color} strokeWidth={2} strokeLinecap="round" />
+  </Svg>
+);
+
 export const CloseIcon = ({ size = 22, color }: P) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path d="M6 6l12 12M18 6L6 18" stroke={color} strokeWidth={2.2} strokeLinecap="round" />

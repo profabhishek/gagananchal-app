@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { BrandBar } from '@/components/brand-bar';
-import { BookmarkIcon, CheckIcon, ChevronRight, PenIcon, PinIcon, ProfileIcon } from '@/components/icons';
+import { BookmarkIcon, CheckIcon, ChevronRight, CommentIcon, PenIcon, PinIcon, ProfileIcon } from '@/components/icons';
 import { OrnamentBand } from '@/components/ornament';
 import { LOGIN_REQUIRED, useAuth } from '@/lib/auth';
 import { ACCOUNT_DELETION_URL, APP_VERSION, ICCR_URL, MEA_URL, PRIVACY_URL, WEBSITE_URL } from '@/lib/config';
@@ -56,6 +56,15 @@ export default function ProfileScreen() {
           <Text style={[styles.navText, { color: theme.ink }]}>{t('bookmarks')}</Text>
           <ChevronRight color={theme.muted} />
         </Pressable>
+        <Pressable
+          onPress={() => router.push('/feedback')}
+          style={[styles.navRow, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius, marginTop: 10 }]}
+          accessibilityRole="button"
+        >
+          <CommentIcon color={theme.primary} />
+          <Text style={[styles.navText, { color: theme.ink }]}>{t('feedbackHeading')}</Text>
+          <ChevronRight color={theme.muted} />
+        </Pressable>
         {!!auth.token &&
           (['my-entries', 'blocked'] as const).map((r) => (
             <Pressable
@@ -65,7 +74,7 @@ export default function ProfileScreen() {
               accessibilityRole="button"
             >
               {r === 'my-entries' ? <PenIcon color={theme.primary} /> : <ProfileIcon color={theme.primary} />}
-              <Text style={[styles.navText, { color: theme.ink }]}>{t(r === 'my-entries' ? 'myEntries' : 'blockedReaders')}</Text>
+              <Text style={[styles.navText, { color: theme.ink }]}>{t(r === 'my-entries' ? 'mySubmissions' : 'blockedReaders')}</Text>
               <ChevronRight color={theme.muted} />
             </Pressable>
           ))}

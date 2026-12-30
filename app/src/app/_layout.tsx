@@ -63,6 +63,7 @@ function AppShell() {
           <Stack.Screen name="contribute" />
           <Stack.Screen name="scholar-form" />
           <Stack.Screen name="my-entries" />
+          <Stack.Screen name="feedback" />
           <Stack.Screen name="blocked" />
           <Stack.Screen name="login" />
         </Stack.Protected>

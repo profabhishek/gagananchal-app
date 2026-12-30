@@ -23,6 +23,11 @@ class Issue extends Model
         'atal_kavita' => ['अटल बिहारी वाजपेयी जी की कविताओं का पुनर्मुद्रण', 'Atal Bihari Vajpayee Ji Ki Kavitaon Ka Punarmudran'],
     ];
 
+    private const MONTHS_HI = [
+        'january' => 'जनवरी', 'february' => 'फ़रवरी', 'march' => 'मार्च', 'april' => 'अप्रैल', 'may' => 'मई', 'june' => 'जून',
+        'july' => 'जुलाई', 'august' => 'अगस्त', 'september' => 'सितंबर', 'october' => 'अक्टूबर', 'november' => 'नवंबर', 'december' => 'दिसंबर',
+    ];
+
     protected $fillable = [
         'section', 'author', 'title', 'title_hi', 'volume', 'issue_no', 'period', 'year', 'is_special',
         'released_on', 'source_url', 'cover_path', 'page_count', 'status', 'sort_order', 'published_at',
@@ -86,6 +91,24 @@ class Issue extends Model
     public function coverUrl(): ?string
     {
         return $this->cover_path ? Storage::disk('issues')->url($this->cover_path) : null;
+    }
+
+    /** Short name as the app shows it: "मार्च–जून 2026", or "March–June 2026" in English. */
+    public function label(string $lang = 'en'): string
+    {
+        if ($lang === 'hi' && $this->title_hi) {
+            return $this->title_hi;
+        }
+        if ($this->period) {
+            $period = preg_replace('/\s*[-–]\s*/u', '–', $this->period);
+            if ($lang === 'hi') {
+                $period = preg_replace_callback('/[a-z]+/i', fn ($m) => self::MONTHS_HI[strtolower($m[0])] ?? $m[0], $period);
+            }
+
+            return preg_match('/\d{4}/', $period) ? $period : trim($period.' '.$this->year);
+        }
+
+        return $this->title;
     }
 
     public function isPublished(): bool

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ContributionController;
 use App\Http\Controllers\Api\DeviceController;
+use App\Http\Controllers\Api\FeedbackController;
 use App\Http\Controllers\Api\InstallController;
 use App\Http\Controllers\Api\InstitutionController;
 use App\Http\Controllers\Api\IssueController;
@@ -18,6 +19,7 @@ Route::prefix('v1')->middleware('throttle:120,1')->group(function () {
     Route::get('issues/{id}/comments', [SocialController::class, 'comments'])->whereNumber('id');
     Route::get('issues/{id}/social', [SocialController::class, 'show'])->whereNumber('id');
     Route::get('institutions', [InstitutionController::class, 'index']);
+    Route::get('feedback/issues', [FeedbackController::class, 'issues']);
 
     Route::middleware('throttle:20,1')->group(function () {
         // every app start (Android and iPhone); a logged-in reader also sends the bearer token
@@ -27,10 +29,11 @@ Route::prefix('v1')->middleware('throttle:120,1')->group(function () {
         Route::delete('devices', [DeviceController::class, 'destroy']);
     });
 
-    // Login (per-number SMS limits are inside OtpService; many mobile users share one IP)
+    // Login (the limits per e-mail address are inside OtpService; many mobile users share one IP)
     Route::middleware('throttle:30,1')->prefix('auth')->group(function () {
-        Route::post('otp/send', [AuthController::class, 'otpSend']);
-        Route::post('otp/verify', [AuthController::class, 'otpVerify']);
+        // app 1.3.0 and older: SMS OTP was removed in December 2026
+        Route::post('otp/send', [AuthController::class, 'smsRetired']);
+        Route::post('otp/verify', [AuthController::class, 'smsRetired']);
         Route::post('email/send', [AuthController::class, 'emailSend']);
         Route::post('email/verify', [AuthController::class, 'emailVerify']);
         Route::post('google', [AuthController::class, 'google']);
@@ -54,5 +57,7 @@ Route::prefix('v1')->middleware('throttle:120,1')->group(function () {
 
         Route::get('me/contributions', [ContributionController::class, 'mine']);
         Route::post('contributions', [ContributionController::class, 'store']);
+        Route::get('me/feedback', [FeedbackController::class, 'mine']);
+        Route::post('feedback', [FeedbackController::class, 'store']);
     });
 });

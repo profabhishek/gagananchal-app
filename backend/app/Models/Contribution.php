@@ -65,6 +65,11 @@ class Contribution extends Model
             'topic_en' => $this->topic_en,
             'kind' => $this->kind,
             'has_file' => $this->file_path !== null,
+            'name' => $this->name,
+            'email' => $this->email,
+            'phone' => $this->displayPhone(),
+            'body' => $this->body,
+            'file_name' => $this->file_name,
             'submitted_at' => $this->created_at?->toIso8601String(),
         ];
     }

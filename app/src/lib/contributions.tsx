@@ -20,8 +20,6 @@ export type EntryConfig = {
   max_file_bytes: number;
   extensions: string[];
   max_text: number;
-  /** countries whose readers can get the login OTP by SMS */
-  sms_countries: string[];
 };
 export type SentEntry = {
   reg_no: string;
@@ -33,6 +31,12 @@ export type SentEntry = {
   kind: 'article' | 'poem';
   has_file: boolean;
   submitted_at: string;
+  // what was written in the form
+  name?: string;
+  email?: string;
+  phone?: string;
+  body?: string | null;
+  file_name?: string | null;
 };
 
 const KEY = 'cache:entries:v1';

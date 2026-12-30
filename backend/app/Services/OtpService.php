@@ -3,15 +3,13 @@
 namespace App\Services;
 
 use App\Models\OtpCode;
-use App\Support\Phone;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use RuntimeException;
 
 /**
- * Creates, sends and checks one-time passwords. The identifier is a mobile number
- * (919876543210, sent by SMS) or an e-mail address (sent by e-mail).
+ * Creates, e-mails and checks one-time passwords. The identifier is the reader's e-mail address.
  */
 class OtpService
 {
@@ -21,18 +19,12 @@ class OtpService
 
     public const TOO_MANY = 'too_many';
 
-    public function __construct(private SmsGateway $sms) {}
-
-    /** The store reviewers' number or e-mail address: nothing is sent, and the code is the fixed one from .env. */
+    /** The store reviewers' e-mail address: nothing is sent, and the code is the fixed one from .env. */
     public function isTest(string $identifier): bool
     {
         $cfg = config('gagananchal.otp');
-        if (! $cfg['test_code']) {
-            return false;
-        }
 
-        return ($cfg['test_phone'] && Phone::normalize('IN', $cfg['test_phone']) === $identifier)
-            || ($cfg['test_email'] && strtolower(trim($cfg['test_email'])) === $identifier);
+        return $cfg['test_code'] && $cfg['test_email'] && strtolower(trim($cfg['test_email'])) === $identifier;
     }
 
     /**
@@ -61,7 +53,7 @@ class OtpService
 
         $code = str_pad((string) random_int(0, 10 ** $cfg['length'] - 1), $cfg['length'], '0', STR_PAD_LEFT);
 
-        // Only the newest code for a number is valid.
+        // Only the newest code for an address is valid.
         OtpCode::where('identifier', $identifier)->whereNull('used_at')->update(['used_at' => now()]);
         $otp = OtpCode::create([
             'identifier' => $identifier,
@@ -71,11 +63,7 @@ class OtpService
         ]);
 
         try {
-            if (str_contains($identifier, '@')) {
-                $this->email($identifier, $code, $cfg['ttl_minutes']);
-            } else {
-                $this->sms->send($identifier, str_replace('{otp}', $code, $cfg['message']));
-            }
+            $this->email($identifier, $code, $cfg['ttl_minutes']);
         } catch (\Throwable $e) {
             $otp->delete(); // not sent, so it must not count or be usable
             throw $e;
@@ -126,7 +114,7 @@ class OtpService
     {
         // On the live server an OTP must never end up only in a log file.
         if (app()->isProduction() && in_array(config('mail.default'), ['log', 'array'], true)) {
-            throw new RuntimeException('E-mail is not set up: set MAIL_MAILER=smtp and the MAIL_* values in .env');
+            throw new RuntimeException('E-mail is not set up: set MAIL_MAILER and the other MAIL_* values in .env');
         }
         $text = "{$code} आपका गगनांचल ऐप का OTP है। यह {$minutes} मिनट तक मान्य है। इसे किसी को न बताएँ।\n\n"
             ."{$code} is your OTP for the Gagananchal app. It is valid for {$minutes} minutes. Do not share it with anyone.\n\n"

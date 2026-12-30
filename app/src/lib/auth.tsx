@@ -17,6 +17,7 @@ export type AppUser = {
   email: string | null;
   phone: string | null;
   avatar_url: string | null;
+  /** 'phone': an account made before version 1.4 */
   login_method: 'google' | 'phone' | 'email';
   has_location: boolean;
   city: string | null;
@@ -38,17 +39,14 @@ async function writeToken(token: string | null): Promise<void> {
   else await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
 }
 
-export type OtpSent = { phone?: string; email?: string; resend_seconds: number; ttl_minutes: number };
+export type OtpSent = { email?: string; resend_seconds: number; ttl_minutes: number };
 
 type Ctx = {
   ready: boolean;
   token: string | null;
   user: AppUser | null;
-  sendOtp: (phone: string, country: string) => Promise<OtpSent>;
-  verifyOtp: (phone: string, country: string, otp: string) => Promise<void>;
   sendEmailOtp: (email: string) => Promise<OtpSent>;
-  /** contact: a foreign reader's own number, kept with the account */
-  verifyEmailOtp: (email: string, otp: string, contact?: { phone: string; country: string }) => Promise<void>;
+  verifyEmailOtp: (email: string, otp: string) => Promise<void>;
   signInWithGoogle: () => Promise<'ok' | 'cancelled'>;
   updateName: (name: string) => Promise<void>;
   refresh: () => Promise<void>;
@@ -108,28 +106,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
   }, [ready, token, saveSession]);
 
-  const sendOtp = useCallback(async (phone: string, country: string) => {
-    return request<OtpSent & { ok: true }>(`${API_URL}/auth/otp/send`, { body: { phone, country } });
-  }, []);
-
   const sendEmailOtp = useCallback(async (email: string) => {
     return request<OtpSent & { ok: true }>(`${API_URL}/auth/email/send`, { body: { email }, timeoutMs: 40000 });
   }, []);
 
   const verifyEmailOtp = useCallback(
-    async (email: string, otp: string, contact?: { phone: string; country: string }) => {
+    async (email: string, otp: string) => {
       const res = await request<{ token: string; user: AppUser }>(`${API_URL}/auth/email/verify`, {
-        body: { email, otp, ...contact, ...(await deviceFields()) },
-      });
-      await saveSession(res.token, res.user);
-    },
-    [saveSession],
-  );
-
-  const verifyOtp = useCallback(
-    async (phone: string, country: string, otp: string) => {
-      const res = await request<{ token: string; user: AppUser }>(`${API_URL}/auth/otp/verify`, {
-        body: { phone, country, otp, ...(await deviceFields()) },
+        body: { email, otp, ...(await deviceFields()) },
       });
       await saveSession(res.token, res.user);
     },
@@ -170,8 +154,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [token, saveSession]);
 
   const value = useMemo<Ctx>(
-    () => ({ ready, token, user, sendOtp, verifyOtp, sendEmailOtp, verifyEmailOtp, signInWithGoogle, updateName, refresh, logout, deleteAccount }),
-    [ready, token, user, sendOtp, verifyOtp, sendEmailOtp, verifyEmailOtp, signInWithGoogle, updateName, refresh, logout, deleteAccount],
+    () => ({ ready, token, user, sendEmailOtp, verifyEmailOtp, signInWithGoogle, updateName, refresh, logout, deleteAccount }),
+    [ready, token, user, sendEmailOtp, verifyEmailOtp, signInWithGoogle, updateName, refresh, logout, deleteAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

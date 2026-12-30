@@ -17,7 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
-import { BackIcon, BookmarkIcon, CloseIcon, GridIcon } from '@/components/icons';
+import { BackIcon, BookmarkIcon, CloseIcon, GridIcon, ZoomInIcon, ZoomOutIcon } from '@/components/icons';
 import { ReaderActions } from '@/components/reader-actions';
 import { fetchIssue, type IssueDetail } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -149,6 +149,10 @@ export default function ReaderScreen() {
     webRef.current?.injectJavaScript(`window.reader && window.reader.goTo(${Math.round(n)}); true;`);
   };
 
+  const zoom = (how: 'zoomIn' | 'zoomOut') => {
+    webRef.current?.injectJavaScript(`window.reader && window.reader.${how}(); true;`);
+  };
+
   // In a two-page spread the right-hand page is page + 1.
   const visiblePages = spread && page > 1 && page < total ? [page, page + 1] : [page];
   const isMarked = visiblePages.some((p) => bookmarkedPages.has(p));
@@ -239,6 +243,33 @@ export default function ReaderScreen() {
       <BookmarkIcon color={isMarked ? theme.accent : theme.readerInk} filled={isMarked} />
     </Pressable>
   );
+  // always on screen; pinching and double-tapping the page work as well
+  const zoomButtons = (
+    <>
+      <Pressable
+        onPress={() => zoom('zoomOut')}
+        disabled={!zoomOpen}
+        hitSlop={4}
+        style={({ pressed }) => [styles.barBtn, { opacity: !zoomOpen ? 0.35 : pressed ? 0.6 : 1 }]}
+        accessibilityRole="button"
+        accessibilityLabel={t('zoomOut')}
+        accessibilityState={{ disabled: !zoomOpen }}
+      >
+        <ZoomOutIcon color={theme.readerInk} />
+      </Pressable>
+      <Pressable
+        onPress={() => zoom('zoomIn')}
+        disabled={!ready}
+        hitSlop={4}
+        style={({ pressed }) => [styles.barBtn, { opacity: !ready ? 0.35 : pressed ? 0.6 : 1 }]}
+        accessibilityRole="button"
+        accessibilityLabel={t('zoomIn')}
+        accessibilityState={{ disabled: !ready }}
+      >
+        <ZoomInIcon color={theme.readerInk} />
+      </Pressable>
+    </>
+  );
 
   // The bars never hide and never cover the page: the page gets the space between them.
   return (
@@ -256,6 +287,14 @@ export default function ReaderScreen() {
               </Text>
             )}
           </View>
+          {zoomButtons}
+          {bookmarkButton}
+        </View>
+      )}
+      {sideways && (
+        <View style={[styles.rail, { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 6, paddingLeft: insets.left + 6, paddingRight: 6, backgroundColor: theme.readerBar }]}>
+          {backButton}
+          <View>{zoomButtons}</View>
           {bookmarkButton}
         </View>
       )}
@@ -294,13 +333,11 @@ export default function ReaderScreen() {
 
       {sideways ? (
         <View style={[styles.rail, { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 6, paddingRight: insets.right + 8, backgroundColor: theme.readerBar }]}>
-          {backButton}
           {actions}
           <Pressable onPress={() => setGridOpen(true)} style={styles.railPages} accessibilityRole="button" accessibilityLabel={t('allPages')}>
             <GridIcon color={theme.readerInk} size={20} />
             <Text style={[styles.railText, { color: theme.readerInk }]}>{pageLabel}</Text>
           </Pressable>
-          {bookmarkButton}
         </View>
       ) : (
         <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 10, backgroundColor: theme.readerBar }]}>
@@ -385,7 +422,7 @@ const styles = StyleSheet.create({
   msg: { fontFamily: FONTS.body, fontSize: 17, marginBottom: 16, textAlign: 'center' },
   pill: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, borderWidth: 1 },
   pillText: { fontFamily: FONTS.bodyBold, fontSize: 15 },
-  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6, gap: 4 },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6, gap: 2 },
   barBtn: { padding: 10 },
   barTitle: { fontFamily: FONTS.bodyBold, fontSize: 16.5 },
   barSub: { fontFamily: FONTS.body, fontSize: 12.5, opacity: 0.8 },

@@ -15,45 +15,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
-/** Reader login: mobile OTP, e-mail OTP or Google. Returns a bearer token for the app. */
+/** Reader login by e-mail OTP (or Google, when it is set up). Returns a bearer token for the app. */
 class AuthController extends Controller
 {
-    /** Mobile OTP. "country" is the ISO code picked in the app; older app versions don't send it (India). */
-    public function otpSend(Request $request, OtpService $otp, IpLocator $locator): JsonResponse
+    /** App 1.3.0 and older can still ask for an OTP by SMS. Login is by e-mail only now. */
+    public function smsRetired(): JsonResponse
     {
-        $request->validate(['phone' => ['required', 'string', 'max:20'], 'country' => ['nullable', 'string', 'size:2', 'alpha']]);
-        $iso = strtoupper($request->input('country') ?: 'IN');
-        $phone = Phone::normalize($iso, $request->input('phone'));
-        if (! $phone) {
-            return $this->fail($iso === 'IN' ? 'Enter a valid 10-digit Indian mobile number.' : 'Enter a valid mobile number for this country.', 422, 'phone');
-        }
-        if (! in_array($iso, config('gagananchal.sms.countries'), true)) {
-            return $this->fail('OTP by SMS is not available for this country. Please get the OTP by e-mail.', 422, 'phone', ['code' => 'use_email']);
-        }
-
-        return $this->sendCode($otp, $phone, $locator->clientIp($request), ['phone' => Phone::display($phone)]);
+        return $this->fail('मोबाइल OTP अब बंद है। कृपया ईमेल से लॉग इन करें। / Mobile OTP is no longer available. Please log in with your e-mail address.', 422, 'phone', ['code' => 'use_email']);
     }
 
-    public function otpVerify(Request $request, OtpService $otp, IpLocator $locator): JsonResponse
-    {
-        $request->validate([
-            'phone' => ['required', 'string', 'max:20'],
-            'country' => ['nullable', 'string', 'size:2', 'alpha'],
-            'otp' => ['required', 'string', 'max:10'],
-        ] + $this->deviceRules());
-
-        $phone = Phone::normalize($request->input('country') ?: 'IN', $request->input('phone'));
-        if ($error = $this->checkCode($otp, $phone, $request->input('otp'))) {
-            return $error;
-        }
-
-        $user = DB::transaction(fn () => AppUser::where('phone', $phone)->lockForUpdate()->first()
-            ?? AppUser::create(['phone' => $phone, 'login_method' => 'phone']));
-
-        return $this->loggedIn($request, $user, $locator);
-    }
-
-    /** E-mail OTP: works in every country. */
     public function emailSend(Request $request, OtpService $otp, IpLocator $locator): JsonResponse
     {
         $request->validate(['email' => ['required', 'string', 'email:rfc', 'max:190']]);
@@ -67,7 +37,7 @@ class AuthController extends Controller
         $request->validate([
             'email' => ['required', 'string', 'email:rfc', 'max:190'],
             'otp' => ['required', 'string', 'max:10'],
-            // a foreign reader's own number: kept as contact information, not checked by SMS
+            // sent by app 1.3.0 and older: kept as contact information
             'phone' => ['nullable', 'string', 'max:20'],
             'country' => ['nullable', 'string', 'size:2', 'alpha'],
         ] + $this->deviceRules());

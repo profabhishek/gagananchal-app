@@ -86,7 +86,7 @@ export default function SubmitTab() {
 
             {token ? (
               <Pressable onPress={() => router.push('/my-entries')} hitSlop={8} style={{ alignSelf: 'center', marginTop: 16 }} accessibilityRole="button">
-                <Text style={[styles.link, { color: theme.primary }]}>{t('myEntries')}</Text>
+                <Text style={[styles.link, { color: theme.primary }]}>{t('mySubmissions')}</Text>
               </Pressable>
             ) : (
               (periods.length > 0 || topics.length > 0) && (

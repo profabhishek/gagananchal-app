@@ -184,8 +184,9 @@ sudo -u apache php artisan config:cache && sudo -u apache php artisan route:cach
 | `POST /api/v1/devices` `{push_token, platform, locale}` | Registers a phone for "new issue" notifications (app 1.0; still works) |
 | `POST /api/v1/installs` `{install_id, platform, locale, app_version, push_token?}` | Every app start (1.1+). Counts the install and notes its city from the connection; `push_token: ""` = notifications off |
 | `GET /api/v1/institutions` | Hindi institutions for the Institutions tab |
-| `POST /api/v1/auth/otp/send` `{phone}` | Sends a login OTP by SMS (Android) |
-| `POST /api/v1/auth/otp/verify` `{phone, otp, install_id, platform, app_version}` | Returns `{token, user}` |
+| `POST /api/v1/auth/email/send` `{email}` | Sends a login OTP by e-mail |
+| `POST /api/v1/auth/email/verify` `{email, otp, install_id, platform, app_version}` | Returns `{token, user}` |
+| `GET /api/v1/feedback/issues`, `POST /api/v1/feedback`, `GET /api/v1/me/feedback` | The last three issues, sending feedback on one of them, and what this reader sent |
 | `POST /api/v1/auth/google` `{id_token, …}` | Google login; returns `{token, user}` |
 | `GET /api/v1/me` · `PATCH /api/v1/me {name}` | The logged-in reader (send `Authorization: Bearer <token>`) |
 | `POST /api/v1/me/location` `{latitude, longitude, accuracy, city, state, country, country_code}` | GPS position from the phone |
@@ -197,7 +198,7 @@ sudo -u apache php artisan config:cache && sudo -u apache php artisan route:cach
 
 What was added:
 
-- **Android readers log in** with Google or a mobile OTP, and must allow location. Their GPS position and city are saved with their account.
+- **Android readers log in** with an e-mail OTP, and must allow location. Their GPS position and city are saved with their account.
 - **iPhone readers** don't log in and aren't asked for location. Each install is counted, with the city worked out from the internet connection.
 - **Admin → Readers** lists readers with their login, city/state, GPS map link and last visit. It has filters, counts by state and a CSV download (Excel-safe, Hindi names kept).
 - **Admin → Readers → All installs** shows every Android and iPhone install by city.
@@ -208,15 +209,14 @@ What was added:
 
 | What | Where it goes | Notes |
 | --- | --- | --- |
-| NIC SMS gateway account: username, PIN, sender ID (signature) | `.env` `NIC_SMS_*` | Ask NIC to whitelist the server's outgoing IP if they require it. |
-| DLT entity ID and an approved OTP **template ID** | `.env` `NIC_SMS_DLT_*` | `GAGAN_OTP_MESSAGE` must match the approved template word for word. |
 | Google Cloud OAuth client IDs | Web client → `.env` `GAGAN_GOOGLE_CLIENT_IDS` and `app/app.json` `extra.googleWebClientId` | Also create **Android** clients (package `in.gov.iccr.gagananchal`) with the SHA-1 of the EAS upload key **and** of Play App Signing. See app/README.md. |
 | Support e-mail | `.env` `GAGAN_SUPPORT_EMAIL` | Shown on the account-deletion page. |
-| A reviewer test number + fixed OTP | `.env` `GAGAN_TEST_PHONE`, `GAGAN_TEST_OTP` | Give the same in Play Console → App access. |
+| A reviewer test e-mail address + fixed OTP | `.env` `GAGAN_TEST_EMAIL`, `GAGAN_TEST_OTP` | Give the same in Play Console → App content → Sign-in details. No mail is sent to it. |
+| Mail settings for the login OTP | `.env` `MAIL_*` | For NIC's relay (`relaysmtpsgw.nic.in`, port 465) use `MAIL_MAILER=starttls`. |
 | (Optional) IP-to-city database | `.env` `GAGAN_GEOIP_DB` | Free "IP to City Lite" `.mmdb` from db-ip.com, or GeoLite2-City from MaxMind. Put it outside the web root, e.g. `/var/www/gagananchal-geo/city.mmdb`. Without it, iPhone installs are counted but not placed. |
 
-The server must be able to open **outgoing HTTPS** to `smsgw.sms.gov.in` (SMS), `oauth2.googleapis.com` (Google login) and `exp.host` (notifications). Check from the server:
-`curl -sI https://oauth2.googleapis.com/tokeninfo | head -1` and `curl -sI https://smsgw.sms.gov.in | head -1`.
+The server must be able to open **outgoing HTTPS** to `oauth2.googleapis.com` (Google login) and `exp.host` (notifications). Check from the server:
+`curl -sI https://oauth2.googleapis.com/tokeninfo | head -1`.
 
 ### Updating the server to 1.1
 
@@ -224,7 +224,7 @@ Upload the new code (it includes the new `vendor` folder: Sanctum and the GeoIP 
 
 ```bash
 cd /var/www/gagananchal-app
-sudo nano .env      # add the new lines from .env.example: GAGAN_SMS_DRIVER=nic, NIC_SMS_*, GAGAN_GOOGLE_CLIENT_IDS, GAGAN_SUPPORT_EMAIL ...
+sudo nano .env      # add the new lines from .env.example: MAIL_*, GAGAN_TEST_EMAIL, GAGAN_GOOGLE_CLIENT_IDS, GAGAN_SUPPORT_EMAIL ...
 sudo -u apache php artisan migrate --force      # adds app_users, otp_codes, institutions, personal_access_tokens; extends devices
 sudo -u apache php artisan config:cache && sudo -u apache php artisan route:cache && sudo -u apache php artisan view:cache
 ```
@@ -235,4 +235,4 @@ The migration works on the Percona cluster: every new table has a primary key, a
 
 ### Local testing (XAMPP)
 
-Your local MySQL database (phpMyAdmin) is `gagan`. In the local `.env`, use `DB_CONNECTION=mysql`, `DB_DATABASE=gagan` and `GAGAN_SMS_DRIVER=log`, then run `php artisan migrate`. Login OTPs are written to `storage/logs/laravel.log` instead of being sent.
+Your local MySQL database (phpMyAdmin) is `gagan`. In the local `.env`, use `DB_CONNECTION=mysql`, `DB_DATABASE=gagan` and `MAIL_MAILER=log`, then run `php artisan migrate`. Login OTPs are written to `storage/logs/laravel.log` instead of being sent.

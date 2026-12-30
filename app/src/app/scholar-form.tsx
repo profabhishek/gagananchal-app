@@ -419,7 +419,7 @@ function DetailsStep(props: {
 }) {
   const { config } = props;
   const { theme, t } = useSettings();
-  const { user } = useAuth();
+  const { user, updateName } = useAuth();
   const own = splitPhone(user?.phone);
 
   const [name, setName] = useState(user?.name ?? '');
@@ -502,6 +502,8 @@ function DetailsStep(props: {
         },
         files,
       );
+      // the name typed here becomes the profile's too; the form itself is already sent, so a failure is not shown
+      if (user && name.trim() !== user.name) updateName(name.trim()).catch(() => {});
       props.onDone(res);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'restart') {

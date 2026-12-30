@@ -26,10 +26,10 @@
         <h2>Without the app</h2>
         @if (config('gagananchal.support_email'))
             <p>Write to <a href="mailto:{{ config('gagananchal.support_email') }}?subject=Delete%20my%20Gagananchal%20app%20account">{{ config('gagananchal.support_email') }}</a>
-                from the e-mail address you logged in with, or mention the mobile number you logged in with.
+                from the e-mail address you logged in with.
                 We delete the account within 7 working days and reply to confirm.</p>
         @else
-            <p>Write to ICCR with the e-mail address or mobile number you logged in with. We delete the account within 7 working days and reply to confirm.</p>
+            <p>Write to ICCR from the e-mail address you logged in with. We delete the account within 7 working days and reply to confirm.</p>
         @endif
     </div>
 
@@ -38,7 +38,7 @@
         <ul>
             <li>Your name, e-mail address, mobile number and Google profile picture link</li>
             <li>Your saved location (GPS position and city)</li>
-            <li>Your likes and comments, and your list of blocked readers</li>
+            <li>Your likes, comments, feedback on issues, and your list of blocked readers</li>
             <li>Your login sessions and one-time passwords</li>
         </ul>
         <h2 class="mt">What is kept</h2>

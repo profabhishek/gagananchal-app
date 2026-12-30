@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\CommentController;
 use App\Http\Controllers\Admin\ContributionController;
+use App\Http\Controllers\Admin\FeedbackController;
 use App\Http\Controllers\Admin\ImportController;
 use App\Http\Controllers\Admin\InstitutionController;
 use App\Http\Controllers\Admin\IssueController;
@@ -66,6 +67,11 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::put('entries/{entry}', [ContributionController::class, 'update'])->name('entries.update');
     Route::get('entries/{entry}/file', [ContributionController::class, 'file'])->name('entries.file');
     Route::delete('entries/{entry}', [ContributionController::class, 'destroy'])->name('entries.destroy');
+
+    Route::get('feedback', [FeedbackController::class, 'index'])->name('feedback.index');
+    Route::get('feedback/export', [FeedbackController::class, 'export'])->name('feedback.export');
+    Route::get('feedback/{feedback}', [FeedbackController::class, 'show'])->name('feedback.show');
+    Route::delete('feedback/{feedback}', [FeedbackController::class, 'destroy'])->name('feedback.destroy');
 
     Route::get('comments', [CommentController::class, 'index'])->name('comments.index');
     Route::put('comments/words', [CommentController::class, 'words'])->name('comments.words');

@@ -10,7 +10,6 @@ use App\Models\OtpCode;
 use App\Services\PushNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
@@ -20,26 +19,22 @@ class AppUserApiTest extends TestCase
 
     private const INSTALL = 'a1b2c3d4-e5f6-4711-8888-123456789abc';
 
+    private const EMAIL = 'ram@example.com';
+
     protected function setUp(): void
     {
         parent::setUp();
-        config(['gagananchal.sms.driver' => 'log', 'gagananchal.google_client_ids' => ['web-client.apps.googleusercontent.com']]);
-        RateLimiter::clear('otp-send:min:919876543210');
+        config(['gagananchal.google_client_ids' => ['web-client.apps.googleusercontent.com']]);
+        RateLimiter::clear('otp-send:min:'.self::EMAIL);
     }
 
-    /** Sends an OTP with the log driver and returns the code from the log line. */
-    private function sendOtp(string $phone = '98765 43210'): string
+    /** Asks for an OTP and returns the code from the e-mail. */
+    private function sendOtp(string $email = self::EMAIL): string
     {
-        $code = null;
-        Log::listen(function ($msg) use (&$code) {
-            if (preg_match('/: (\d{6}) is your OTP/', $msg->message, $m)) {
-                $code = $m[1];
-            }
-        });
-        $this->postJson('/api/v1/auth/otp/send', ['phone' => $phone])->assertOk()->assertJson(['ok' => true, 'phone' => '+91 98765 43210']);
-        $this->assertNotNull($code);
+        $this->postJson('/api/v1/auth/email/send', ['email' => $email])->assertOk()->assertJson(['ok' => true, 'email' => self::EMAIL]);
+        preg_match('/\b(\d{6})\b/', app('mailer')->getSymfonyTransport()->messages()->last()->getOriginalMessage()->getSubject(), $m);
 
-        return $code;
+        return $m[1];
     }
 
     public function test_install_registers_anonymous_iphone_and_android(): void
@@ -71,7 +66,7 @@ class AppUserApiTest extends TestCase
         $this->assertSame(self::INSTALL, Device::first()->install_id);
     }
 
-    public function test_phone_otp_login_full_flow(): void
+    public function test_email_otp_login_full_flow(): void
     {
         $this->postJson('/api/v1/installs', ['install_id' => self::INSTALL, 'platform' => 'android'])->assertOk();
         $code = $this->sendOtp();
@@ -79,19 +74,19 @@ class AppUserApiTest extends TestCase
         $this->assertNotSame($code, OtpCode::first()->code_hash);   // stored hashed
 
         // resend within a minute is refused
-        $this->postJson('/api/v1/auth/otp/send', ['phone' => '9876543210'])->assertStatus(429)->assertJsonStructure(['retry_after']);
+        $this->postJson('/api/v1/auth/email/send', ['email' => self::EMAIL])->assertStatus(429)->assertJsonStructure(['retry_after']);
 
         $wrong = $code === '000000' ? '111111' : '000000';
-        $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $wrong])->assertStatus(422);
-        $res = $this->postJson('/api/v1/auth/otp/verify', ['phone' => '+919876543210', 'otp' => $code, 'install_id' => self::INSTALL, 'platform' => 'android', 'app_version' => '1.1.0'])
-            ->assertOk()->assertJsonPath('user.phone', '+91 98765 43210')->assertJsonPath('user.login_method', 'phone');
+        $this->postJson('/api/v1/auth/email/verify', ['email' => self::EMAIL, 'otp' => $wrong])->assertStatus(422);
+        $res = $this->postJson('/api/v1/auth/email/verify', ['email' => ' Ram@Example.com ', 'otp' => $code, 'install_id' => self::INSTALL, 'platform' => 'android', 'app_version' => '1.1.0'])
+            ->assertOk()->assertJsonPath('user.email', self::EMAIL)->assertJsonPath('user.login_method', 'email');
         $token = $res->json('token');
         $this->assertNotEmpty($token);
         // the code works once
-        $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $code])->assertStatus(422);
+        $this->postJson('/api/v1/auth/email/verify', ['email' => self::EMAIL, 'otp' => $code])->assertStatus(422);
 
         $user = AppUser::first();
-        $this->assertSame('919876543210', $user->phone);
+        $this->assertSame(self::EMAIL, $user->email);
         $this->assertSame($user->id, Device::first()->app_user_id);
 
         $auth = ['Authorization' => 'Bearer '.$token];
@@ -108,10 +103,10 @@ class AppUserApiTest extends TestCase
         $this->assertStringContainsString('28.6519', $user->mapUrl());
         $this->postJson('/api/v1/me/location', ['latitude' => 120, 'longitude' => 0], $auth)->assertStatus(422);
 
-        // logging in again with the same number gives the same account
-        RateLimiter::clear('otp-send:min:919876543210');
-        $code2 = $this->sendOtp('09876543210');
-        $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $code2])->assertOk()->assertJsonPath('user.id', $user->id);
+        // logging in again with the same address gives the same account
+        RateLimiter::clear('otp-send:min:'.self::EMAIL);
+        $code2 = $this->sendOtp('RAM@example.com');
+        $this->postJson('/api/v1/auth/email/verify', ['email' => self::EMAIL, 'otp' => $code2])->assertOk()->assertJsonPath('user.id', $user->id);
         $this->assertSame(1, AppUser::count());
 
         // logout ends only this token
@@ -127,12 +122,23 @@ class AppUserApiTest extends TestCase
         $this->getJson('/api/v1/me', ['Authorization' => 'Bearer 1|nonsense'])->assertStatus(401);
     }
 
-    public function test_invalid_phone_and_otp_formats(): void
+    public function test_invalid_email_and_otp_formats(): void
     {
-        $this->postJson('/api/v1/auth/otp/send', ['phone' => '12345'])->assertStatus(422);
-        $this->postJson('/api/v1/auth/otp/send', ['phone' => '5876543210'])->assertStatus(422);
-        $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => '12'])->assertStatus(422);
+        $this->postJson('/api/v1/auth/email/send', ['email' => 'ram'])->assertStatus(422);
+        $this->postJson('/api/v1/auth/email/verify', ['email' => self::EMAIL, 'otp' => '12'])->assertStatus(422);
         $this->assertSame(0, AppUser::count());
+    }
+
+    public function test_sms_otp_is_gone_and_old_apps_are_told_to_use_email(): void
+    {
+        config(['gagananchal.otp.test_phone' => '9999999990', 'gagananchal.otp.test_code' => '123456']); // left over in .env
+        foreach (['9876543210', '9999999990'] as $phone) {
+            $this->postJson('/api/v1/auth/otp/send', ['phone' => $phone, 'country' => 'IN'])->assertStatus(422)->assertJson(['code' => 'use_email']);
+            $this->postJson('/api/v1/auth/otp/verify', ['phone' => $phone, 'country' => 'IN', 'otp' => '123456'])->assertStatus(422);
+        }
+        $this->assertSame(0, AppUser::count());
+        // app 1.3.0 reads this list and then asks every reader for the e-mail address
+        $this->getJson('/api/v1/contributions/config')->assertOk()->assertJsonPath('sms_countries', []);
     }
 
     public function test_otp_locks_after_max_attempts(): void
@@ -140,41 +146,10 @@ class AppUserApiTest extends TestCase
         $code = $this->sendOtp();
         $wrong = $code === '000000' ? '111111' : '000000';
         for ($i = 0; $i < 5; $i++) {
-            $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $wrong]);
+            $this->postJson('/api/v1/auth/email/verify', ['email' => self::EMAIL, 'otp' => $wrong]);
         }
         RateLimiter::clear('127.0.0.1');
-        $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $code])->assertStatus(422);
-    }
-
-    public function test_reviewer_test_number_uses_fixed_code_without_sms(): void
-    {
-        config(['gagananchal.otp.test_phone' => '9999999999', 'gagananchal.otp.test_code' => '246810', 'gagananchal.sms.driver' => 'nic']);
-        $this->postJson('/api/v1/auth/otp/send', ['phone' => '9999999999'])->assertOk();
-        $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9999999999', 'otp' => '246810'])->assertOk();
-        $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9999999999', 'otp' => '111111'])->assertStatus(422);
-    }
-
-    public function test_sms_failure_is_reported_and_not_counted(): void
-    {
-        config(['gagananchal.sms.driver' => 'nic']); // not configured -> throws
-        $this->postJson('/api/v1/auth/otp/send', ['phone' => '9876543210'])->assertStatus(503);
-        $this->assertSame(0, OtpCode::count());
-    }
-
-    public function test_nic_gateway_request_has_dlt_fields(): void
-    {
-        config(['gagananchal.sms.driver' => 'nic', 'gagananchal.sms.nic' => [
-            'endpoint' => 'https://smsgw.sms.gov.in/failsafe/HttpLink', 'username' => 'u', 'pin' => 'p', 'sender_id' => 'ICCRIN',
-            'dlt_entity_id' => '1001', 'dlt_template_id' => '2002', 'timeout' => 5,
-        ]]);
-        Http::fake(['smsgw.sms.gov.in/*' => Http::response('Message Accepted for Request ID=123', 200)]);
-        $this->postJson('/api/v1/auth/otp/send', ['phone' => '9876543210'])->assertOk();
-        Http::assertSent(function ($req) {
-            parse_str(parse_url($req->url(), PHP_URL_QUERY), $q);
-
-            return $q['mnumber'] === '919876543210' && $q['signature'] === 'ICCRIN' && $q['dlt_entity_id'] === '1001'
-                && $q['dlt_template_id'] === '2002' && preg_match('/^\d{6} is your OTP/', $q['message']);
-        });
+        $this->postJson('/api/v1/auth/email/verify', ['email' => self::EMAIL, 'otp' => $code])->assertStatus(422);
     }
 
     public function test_google_login_creates_and_reuses_account(): void
@@ -204,7 +179,7 @@ class AppUserApiTest extends TestCase
     {
         $this->postJson('/api/v1/installs', ['install_id' => self::INSTALL, 'platform' => 'android'])->assertOk();
         $code = $this->sendOtp();
-        $token = $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $code, 'install_id' => self::INSTALL])->json('token');
+        $token = $this->postJson('/api/v1/auth/email/verify', ['email' => self::EMAIL, 'otp' => $code, 'install_id' => self::INSTALL])->json('token');
         $this->deleteJson('/api/v1/me', [], ['Authorization' => 'Bearer '.$token])->assertOk();
         $this->assertSame(0, AppUser::count());
         $this->assertSame(0, OtpCode::count());

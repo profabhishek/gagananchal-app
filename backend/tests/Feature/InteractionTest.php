@@ -7,6 +7,7 @@ use App\Models\Contribution;
 use App\Models\ContributionPeriod;
 use App\Models\ContributionTopic;
 use App\Models\Device;
+use App\Models\Feedback;
 use App\Models\Issue;
 use App\Models\IssueComment;
 use App\Models\User;
@@ -74,7 +75,7 @@ class InteractionTest extends TestCase
         $this->assertNull(Phone::normalize('ZZ', '9876543210'));
     }
 
-    public function test_foreign_reader_logs_in_by_email_and_number_is_kept(): void
+    public function test_login_by_email_from_older_apps_keeps_the_number(): void
     {
         $this->postJson('/api/v1/auth/otp/send', ['phone' => '15112345678', 'country' => 'DE'])->assertStatus(422)->assertJson(['code' => 'use_email']);
         $this->postJson('/api/v1/auth/email/send', ['email' => ' Hans@Example.com '])->assertOk()->assertJson(['email' => 'hans@example.com']);
@@ -226,6 +227,8 @@ class InteractionTest extends TestCase
         $this->assertMatchesRegularExpression('/^GGN-202703-\d{5}$/', $reg);
         $e = Contribution::first();
         $this->assertSame(['4915112345678', 'Berlin', null, 'anna@example.com'], [$e->phone, $e->city, $e->topic_hi, $e->email]);
+        // the name and number typed in the form are now the profile's
+        $this->as($h)->getJson('/api/v1/me')->assertJsonPath('user.name', 'Anna Schmidt')->assertJsonPath('user.phone', '+4915112345678');
 
         // a file instead of text
         $this->as($h)->post('/api/v1/contributions', ['body' => '', 'file' => UploadedFile::fake()->create('lekh.pdf', 200, 'application/pdf')] + $data, ['Accept' => 'application/json'])->assertStatus(201)->assertJsonPath('entry.has_file', true);
@@ -239,7 +242,8 @@ class InteractionTest extends TestCase
         $this->as($h)->postJson('/api/v1/contributions', ['original' => '0'] + $data)->assertStatus(422)->assertJsonValidationErrors('original');
         $this->as($h)->post('/api/v1/contributions', ['file' => UploadedFile::fake()->create('x.php', 2, 'text/x-php')] + $data, ['Accept' => 'application/json'])->assertStatus(422);
 
-        $this->as($h)->getJson('/api/v1/me/contributions')->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.section', 'period');
+        $this->as($h)->getJson('/api/v1/me/contributions')->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.section', 'period')
+            ->assertJsonPath('data.1.body', 'मेरी कविता')->assertJsonPath('data.0.file_name', 'lekh.pdf')->assertJsonPath('data.1.name', 'Anna Schmidt');
 
         // the admin sees where it came from, and can download the file
         $admin = User::factory()->create();
@@ -363,9 +367,67 @@ class InteractionTest extends TestCase
         $this->assertStringContainsString('Firebase', session('errors')->first('push'));
     }
 
+    public function test_feedback_on_the_last_three_issues(): void
+    {
+        $old = $this->issue(['title' => 'Old', 'sort_order' => 1]);
+        $a = $this->issue(['title' => 'A', 'period' => 'March-June', 'year' => 2026, 'sort_order' => 2]);
+        $b = $this->issue(['title' => 'B', 'title_hi' => 'विशेष अंक', 'sort_order' => 3]);
+        $c = $this->issue(['title' => 'C', 'period' => 'November 2026-February 2027', 'year' => 2027, 'sort_order' => 4]);
+        $draft = $this->issue(['title' => 'Draft', 'status' => 'draft', 'sort_order' => 9]);
+        $smriti = $this->issue(['title' => 'Smriti', 'section' => 'atal_kavita', 'sort_order' => 8]);
+        $list = $this->getJson('/api/v1/feedback/issues')->assertOk()->json('data');
+        $this->assertSame([$c->id, $b->id, $a->id], array_column($list, 'id'));
+        $this->assertSame(['नवंबर 2026–फ़रवरी 2027', 'विशेष अंक', 'मार्च–जून 2026'], array_column($list, 'title_hi'));
+        $this->assertSame(['November 2026–February 2027', 'B', 'March–June 2026'], array_column($list, 'title_en'));
+
+        [$u, $h] = $this->reader('Anna', ['city' => 'Berlin', 'country' => 'Germany', 'location_source' => 'ip']);
+        $data = ['issue_id' => $a->id, 'message' => "बहुत अच्छा अंक।\nसुझाव: और कविताएँ।", 'name' => 'Anna  Schmidt', 'country' => 'DE', 'phone' => '0151 12345678', 'email' => 'someone-else@example.com'];
+        $this->postJson('/api/v1/feedback', $data)->assertStatus(401);
+        $this->as($h)->postJson('/api/v1/feedback', $data)->assertStatus(201)
+            ->assertJsonPath('feedback.issue_hi', 'मार्च–जून 2026')->assertJsonPath('feedback.name', 'Anna Schmidt')
+            ->assertJsonPath('feedback.email', 'anna@example.com');  // the confirmed login address, not the typed one
+        $f = Feedback::first();
+        $this->assertMatchesRegularExpression('/^GGN-F-\d{5}$/', $f->ref_no);
+        $this->as($h)->getJson('/api/v1/me')->assertJsonPath('user.name', 'Anna Schmidt')->assertJsonPath('user.phone', '+4915112345678');
+
+        foreach ([$old, $draft, $smriti] as $no) {
+            $this->as($h)->postJson('/api/v1/feedback', ['issue_id' => $no->id] + $data)->assertStatus(422)->assertJson(['code' => 'closed']);
+        }
+        $this->as($h)->postJson('/api/v1/feedback', ['message' => ' '] + $data)->assertStatus(422)->assertJsonValidationErrors('message');
+        $this->as($h)->postJson('/api/v1/feedback', ['phone' => '12'] + $data)->assertStatus(422)->assertJsonValidationErrors('phone');
+        $this->as($h)->postJson('/api/v1/feedback', ['name' => '<b>'] + $data)->assertStatus(422)->assertJsonValidationErrors('name');
+        $this->as($h)->getJson('/api/v1/me/feedback')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.message', $data['message']);
+        [, $other] = $this->reader('Ben');
+        $this->as($other)->getJson('/api/v1/me/feedback')->assertOk()->assertJsonCount(0, 'data');
+
+        // an old account without an e-mail address has to give one
+        $p = AppUser::create(['phone' => '919876543210', 'login_method' => 'phone']);
+        $ph = ['Authorization' => 'Bearer '.$p->createToken('t')->plainTextToken];
+        $this->as($ph)->postJson('/api/v1/feedback', ['email' => ''] + $data)->assertStatus(422)->assertJsonValidationErrors('email');
+        $this->as($ph)->postJson('/api/v1/feedback', $data)->assertStatus(201)->assertJsonPath('feedback.email', 'someone-else@example.com');
+
+        // admin: list, filter, open (marks it as read), export, delete
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->get('/admin/feedback')->assertOk()->assertSee($f->ref_no)->assertSee('2 not read yet');
+        $this->actingAs($admin)->get('/admin/feedback?q=anna&unread=1&issue='.rawurlencode('March–June 2026'))->assertOk()->assertSee($f->ref_no);
+        $this->actingAs($admin)->get('/admin/feedback?q=nobody')->assertOk()->assertDontSee($f->ref_no);
+        $this->actingAs($admin)->get("/admin/feedback/{$f->id}")->assertOk()->assertSee('और कविताएँ')->assertSee('Berlin, Germany');
+        $this->assertNotNull($f->fresh()->read_at);
+        $this->assertStringContainsString('Anna Schmidt', $this->actingAs($admin)->get('/admin/feedback/export')->assertOk()->streamedContent());
+
+        // deleting the issue keeps the feedback with the issue's name; deleting the account removes it
+        $a->delete();
+        $this->assertSame([null, 'मार्च–जून 2026'], [$f->fresh()->issue_id, $f->fresh()->issue_hi]);
+        $this->as($h)->deleteJson('/api/v1/me')->assertOk();
+        $this->assertNull($f->fresh());
+        $last = Feedback::first();
+        $this->actingAs($admin)->delete("/admin/feedback/{$last->id}")->assertRedirect();
+        $this->assertSame(0, Feedback::count());
+    }
+
     public function test_new_admin_pages_need_login(): void
     {
-        foreach (['/admin/entries', '/admin/entries/periods', '/admin/entries/topics', '/admin/entries/topics/new', '/admin/entries/export', '/admin/comments', '/admin/notifications'] as $u) {
+        foreach (['/admin/entries', '/admin/entries/periods', '/admin/entries/topics', '/admin/entries/topics/new', '/admin/entries/export', '/admin/comments', '/admin/notifications', '/admin/feedback', '/admin/feedback/export'] as $u) {
             $this->get($u)->assertRedirect();
         }
     }
