@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Issue } from '@/lib/api';
-import { issueAuthor, issueHeading, issueOrigin, issueSubheading } from '@/lib/i18n';
+import { issueHeading, issueSubheading } from '@/lib/i18n';
 import { useSettings } from '@/lib/settings';
 import { FONTS } from '@/lib/themes';
 
@@ -36,13 +36,7 @@ export function IssueCover({ issue, width, onPress, progress }: { issue: Issue; 
       <Text style={[styles.title, { color: theme.ink }]} numberOfLines={2}>
         {issueHeading(issue, lang)}
       </Text>
-      {!!issue.section &&
-        [issueAuthor(issue, lang), issueOrigin(issue, lang)].filter(Boolean).map((line) => (
-          <Text key={line} style={[styles.sub, { color: theme.muted }]} numberOfLines={1}>
-            {line}
-          </Text>
-        ))}
-      {!issue.section && !!issueSubheading(issue, lang) && (
+      {!!issueSubheading(issue, lang) && (
         <Text style={[styles.sub, { color: theme.muted }]} numberOfLines={1}>
           {issueSubheading(issue, lang)}
         </Text>

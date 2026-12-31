@@ -8,14 +8,14 @@ import { SMRITI } from '@/lib/smriti';
 import { FONTS } from '@/lib/themes';
 
 /** Deep colours that carry cream text on every theme. */
-const COLORS: Record<SmritiKey, string> = {
+export const SMRITI_COLORS: Record<SmritiKey, string> = {
   videshi_kalam: '#23486B',
   videshi_nanhi_kalam: '#1F6350',
   pravasi_kalam: '#8A4B1C',
   atal_kavita: '#7A1F2B',
 };
-const CREAM = '#FFF6E4';
-const GOLD = '#E3B75C';
+export const CREAM = '#FFF6E4';
+export const GOLD = '#E3B75C';
 
 /** "Smriti Ke Sandarbh Se" on Home: four coloured cards, short enough that the issues below stay in view. */
 export function SmritiSection() {
@@ -35,7 +35,7 @@ export function SmritiSection() {
           <Pressable
             key={s.key}
             onPress={() => router.push({ pathname: '/smriti', params: { section: s.key } })}
-            style={({ pressed }) => [styles.card, { flexBasis: four ? '22%' : '45%', backgroundColor: COLORS[s.key], borderRadius: theme.radius + 6 }, pressed && { opacity: 0.85 }]}
+            style={({ pressed }) => [styles.card, { flexBasis: four ? '22%' : '45%', backgroundColor: SMRITI_COLORS[s.key], borderRadius: theme.radius + 6 }, pressed && { opacity: 0.85 }]}
             accessibilityRole="button"
             accessibilityLabel={s[lang]}
           >
@@ -51,10 +51,10 @@ export function SmritiSection() {
 }
 
 /** Large line drawing in the corner of a card: nib and globe, pencil and stars, bird, lotus. */
-function Motif({ name }: { name: SmritiKey }) {
+export function Motif({ name, size = 74 }: { name: SmritiKey; size?: number }) {
   const line = { stroke: GOLD, strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' } as const;
   return (
-    <Svg width={74} height={74} viewBox="0 0 48 48">
+    <Svg width={size} height={size} viewBox="0 0 48 48">
       {name === 'videshi_kalam' && (
         <G {...line}>
           <Circle cx={24} cy={24} r={17} />

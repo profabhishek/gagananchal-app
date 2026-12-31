@@ -289,6 +289,11 @@ const strings = {
   unblock: { hi: 'फिर दिखाएँ', en: 'Unblock' },
   // Smriti Ke Sandarbh Se
   smritiTitle: { hi: 'स्मृति के संदर्भ से', en: 'Smriti Ke Sandarbh Se' },
+  smritiEntry: { hi: 'रचना', en: 'entry' },
+  smritiEntries: { hi: 'रचनाएँ', en: 'entries' },
+  smritiPage: { hi: 'पृष्ठ', en: 'page' },
+  smritiPages: { hi: 'पृष्ठ', en: 'pages' },
+  smritiRead: { hi: 'पढ़ें', en: 'Read' },
   smritiEmpty: { hi: 'इस श्रेणी में रचनाएँ जल्द ही जोड़ी जाएँगी।', en: 'Entries will be added to this category soon.' },
 } as const;
 
@@ -326,26 +331,38 @@ export function formatPeriod(period: string | null, lang: Lang): string {
 
 /** Main line shown under a cover, e.g. "मार्च–जून 2026". */
 export function issueHeading(issue: Issue, lang: Lang): string {
+  if (issue.section) return smritiText(issue, lang).heading;
   if (lang === 'hi' && issue.title_hi) return issue.title_hi;
-  if (issue.section) return issue.title;
   const period = formatPeriod(issue.period, lang);
   if (period) return /\d{4}/.test(period) ? period : `${period} ${issue.year ?? ''}`.trim();
   if (issue.is_special) return `${t(lang, 'special')}${issue.year ? ' ' + issue.year : ''}`;
   return issue.title.replace(/^ICCR issues\s*/i, '').replace(/\s*Gagananchal\s*/i, ' ').trim() || issue.title;
 }
 
-/** The author of a Smriti entry, in the app's language when it is known. */
-export const issueAuthor = (issue: Issue, lang: Lang): string => (lang === 'hi' ? issue.author_hi || issue.author : issue.author) || '';
-
-/** Third line of a Smriti entry, e.g. "फ़ीजी · 2024"; the country is left out when it is already the title. */
-export function issueOrigin(issue: Issue, lang: Lang): string {
-  const country = lang === 'hi' ? issue.country_hi : issue.country;
-  return [country === issueHeading(issue, lang) ? null : country, issue.source_title, issue.year].filter(Boolean).join(' · ');
+/**
+ * What to show for a Smriti entry. Entries without a title of their own are saved with the country as the title,
+ * so there the author is the heading; an entry with a real title keeps it and names the author below.
+ */
+export function smritiText(issue: Issue, lang: Lang): { heading: string; author: string; country: string; source: string } {
+  const title = (lang === 'hi' && issue.title_hi) || issue.title;
+  const author = (lang === 'hi' ? issue.author_hi || issue.author : issue.author) || '';
+  const country = (lang === 'hi' ? issue.country_hi || issue.country : issue.country) || '';
+  const titleIsCountry = !!country && (issue.title === issue.country || title === country);
+  const useAuthor = titleIsCountry && !!author;
+  return {
+    heading: useAuthor ? author : title,
+    author: useAuthor ? '' : author,
+    country,
+    source: [issue.source_title, issue.year].filter(Boolean).join(', '),
+  };
 }
 
 /** Second line, e.g. "खंड 49 · अंक 2-3". */
 export function issueSubheading(issue: Issue, lang: Lang): string {
-  if (issue.section) return issueAuthor(issue, lang);
+  if (issue.section) {
+    const { heading, author, country, source } = smritiText(issue, lang);
+    return [author, country === heading ? '' : country, source].filter(Boolean).join(' · ');
+  }
   const parts: string[] = [];
   if (issue.volume) parts.push(`${t(lang, 'volume')} ${issue.volume}`);
   if (issue.issue_no) parts.push(`${t(lang, 'issue')} ${issue.issue_no}`);
