@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\IssueController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PageController;
 use App\Http\Controllers\Admin\ReaderController;
+use App\Http\Controllers\Admin\SmritiController;
 use App\Http\Controllers\ShareController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,6 +36,11 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::post('issues/{issue}/publish', [IssueController::class, 'publish'])->name('issues.publish');
     Route::post('issues/{issue}/unpublish', [IssueController::class, 'unpublish'])->name('issues.unpublish');
 
+    Route::get('smriti/add', [SmritiController::class, 'create'])->name('smriti.create');
+    Route::post('smriti', [SmritiController::class, 'store'])->name('smriti.store');
+    Route::get('smriti/thumbs/{issue}', [SmritiController::class, 'thumbs'])->name('smriti.thumbs');
+    Route::post('smriti/{issue}/copy', [SmritiController::class, 'copyPages'])->name('smriti.copy');
+
     Route::get('issues/{issue}/pages', [PageController::class, 'index'])->name('pages.index');
     Route::post('issues/{issue}/pages', [PageController::class, 'store'])->name('pages.store');
     Route::post('issues/{issue}/pages/finalize', [PageController::class, 'finalize'])->name('pages.finalize');
@@ -59,6 +65,7 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::put('entries/sections', [ContributionController::class, 'sections'])->name('entries.sections');
     Route::get('entries/topics', [ContributionController::class, 'topics'])->name('topics.index');
     Route::get('entries/topics/new', [ContributionController::class, 'createTopic'])->name('topics.create');
+    Route::post('entries/topics/list', [ContributionController::class, 'saveTopicList'])->name('topics.list');
     Route::post('entries/topics', [ContributionController::class, 'saveTopic'])->name('topics.store');
     Route::get('entries/topics/{topic}', [ContributionController::class, 'editTopic'])->name('topics.edit');
     Route::put('entries/topics/{topic}', [ContributionController::class, 'saveTopic'])->name('topics.update');

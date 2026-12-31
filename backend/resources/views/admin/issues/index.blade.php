@@ -9,7 +9,8 @@
         <p class="sub" style="margin:0">Only <b>Published</b> {{ $smriti ? 'entries' : 'issues' }} appear in the app.</p>
     </div>
     <div class="spacer"></div>
-    <a class="btn primary" href="{{ route('admin.issues.create', array_filter(['section' => $smriti])) }}">+ Add new {{ $smriti ? 'entry' : 'issue' }}</a>
+    @if ($smriti)<a class="btn primary" href="{{ route('admin.smriti.create', ['section' => $smriti]) }}">+ Add entries</a>
+    @else<a class="btn primary" href="{{ route('admin.issues.create') }}">+ Add new issue</a>@endif
 </div>
 
 <div class="stats">
@@ -30,7 +31,7 @@
 <form class="card row" method="get">
     @if ($smriti)<input type="hidden" name="section" value="{{ $smriti }}">@endif
     <div style="flex:2;min-width:200px">
-        <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Search titles">
+        <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="{{ $smriti ? 'Search titles and authors' : 'Search titles' }}">
     </div>
     <div style="flex:1;min-width:140px">
         <select name="status">
@@ -68,7 +69,7 @@
                 </td>
                 @if ($smriti)
                     <td>{{ \App\Models\Issue::SMRITI[$issue->section][1] ?? '' }}</td>
-                    <td>{{ $issue->author ?: '—' }}</td>
+                    <td>{{ $issue->author ?: $issue->author_hi ?: '—' }}<div class="muted">{{ implode(' · ', array_filter([$issue->countryName(), $issue->year])) }}</div></td>
                 @else
                     <td>{{ $issue->volume ? 'Vol '.$issue->volume : '—' }}{{ $issue->issue_no ? ' · '.$issue->issue_no : '' }}</td>
                     <td>{{ $issue->period }} {{ $issue->year }}</td>

@@ -17,7 +17,7 @@
     <div class="card">
         @if ($issue->coverUrl())<img class="cover-preview" style="width:220px" src="{{ $issue->coverUrl() }}" alt="">@endif
         <h1 class="mt">{{ $title }}</h1>
-        @if ($issue->author)<p style="margin:0">{{ $issue->author }}</p>@endif
+        @if ($issue->author || $issue->author_hi)<p style="margin:0">{{ $issue->author_hi ?: $issue->author }}</p>@endif
         <p class="sub">{{ $about }}</p>
         <p><a class="btn primary" href="gagananchal://issue/{{ $issue->id }}">ऐप में पढ़ें · Read in the app</a></p>
         <p class="muted">ऐप नहीं है? · Don't have the app?</p>

@@ -8,6 +8,11 @@ export type Issue = {
   id: number;
   section?: SmritiKey | null;
   author?: string | null;
+  /** Smriti entries: the author in Hindi, the country, and the special issue they were printed in */
+  author_hi?: string | null;
+  country?: string | null;
+  country_hi?: string | null;
+  source_title?: string | null;
   title: string;
   title_hi: string | null;
   volume: number | null;

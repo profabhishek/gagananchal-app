@@ -334,8 +334,18 @@ export function issueHeading(issue: Issue, lang: Lang): string {
   return issue.title.replace(/^ICCR issues\s*/i, '').replace(/\s*Gagananchal\s*/i, ' ').trim() || issue.title;
 }
 
+/** The author of a Smriti entry, in the app's language when it is known. */
+export const issueAuthor = (issue: Issue, lang: Lang): string => (lang === 'hi' ? issue.author_hi || issue.author : issue.author) || '';
+
+/** Third line of a Smriti entry, e.g. "फ़ीजी · 2024"; the country is left out when it is already the title. */
+export function issueOrigin(issue: Issue, lang: Lang): string {
+  const country = lang === 'hi' ? issue.country_hi : issue.country;
+  return [country === issueHeading(issue, lang) ? null : country, issue.source_title, issue.year].filter(Boolean).join(' · ');
+}
+
 /** Second line, e.g. "खंड 49 · अंक 2-3". */
 export function issueSubheading(issue: Issue, lang: Lang): string {
+  if (issue.section) return issueAuthor(issue, lang);
   const parts: string[] = [];
   if (issue.volume) parts.push(`${t(lang, 'volume')} ${issue.volume}`);
   if (issue.issue_no) parts.push(`${t(lang, 'issue')} ${issue.issue_no}`);

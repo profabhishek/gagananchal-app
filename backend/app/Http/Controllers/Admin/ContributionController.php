@@ -12,6 +12,7 @@ use App\Support\SubmitSections;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -156,6 +157,37 @@ class ContributionController extends Controller
         $topic->fill(['title_hi' => $hi ?: $en, 'title_en' => $en ?: $hi, 'is_open' => $request->boolean('is_open'), 'last_date' => $data['last_date'] ?? null])->save();
 
         return redirect()->route('admin.topics.index')->with('status', $this->saved($request, $topic, '“'.$topic->title_hi.'”', fn () => $push->topicOpened($topic)));
+    }
+
+    /** Many topics at once, one on each line: "Hindi | English", or one language. Topics that exist already are skipped. */
+    public function saveTopicList(Request $request): RedirectResponse
+    {
+        $data = $this->validateOpening($request) + $request->validate(['list' => ['required', 'string', 'max:20000']]);
+        $have = ContributionTopic::pluck('title_hi')->map(fn ($t) => mb_strtolower(trim($t)))->flip();
+        $new = [];
+        $skipped = 0;
+        foreach (preg_split('/\R/u', $data['list']) as $line) {
+            // "(iv) ", "4. " or "- " in front of the topic is not part of it
+            $line = trim(preg_replace('/^\s*(?:\(?(?:[ivxlc]+|\d+|[०-९]+)[).]\s*|[-•*]\s+)/iu', '', $line));
+            if ($line === '') {
+                continue;
+            }
+            [$hi, $en] = array_map('trim', explode('|', $line, 2) + [1 => '']);
+            $hi = $hi ?: $en;
+            if (mb_strlen($hi) > 200 || mb_strlen($en) > 200) {
+                throw ValidationException::withMessages(['list' => 'This topic is too long: '.mb_substr($line, 0, 60).'…']);
+            }
+            if ($have->has(mb_strtolower($hi))) {
+                $skipped++;
+
+                continue;
+            }
+            $have->put(mb_strtolower($hi), true);
+            $new[] = ['title_hi' => $hi, 'title_en' => $en ?: $hi, 'is_open' => $request->boolean('is_open'), 'last_date' => $data['last_date'] ?? null];
+        }
+        DB::transaction(fn () => array_map(fn ($t) => ContributionTopic::create($t), $new));
+
+        return redirect()->route('admin.topics.index')->with('status', count($new).' topics added'.($skipped ? ", {$skipped} already in the list" : '').'. No notification was sent.');
     }
 
     /** Entries already sent on the topic are kept, with the topic's name. */

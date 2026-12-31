@@ -13,7 +13,7 @@
     <div class="brand">गगनांचल <small>App Admin</small></div>
     <nav>
         <a href="{{ route('admin.issues.index') }}" @class(['active' => request()->routeIs('admin.issues.*') && ! request('section')])>Issues</a>
-        <a href="{{ route('admin.issues.index', ['section' => 'smriti']) }}" @class(['active' => request()->routeIs('admin.issues.*') && request('section')])>Smriti</a>
+        <a href="{{ route('admin.issues.index', ['section' => 'smriti']) }}" @class(['active' => (request()->routeIs('admin.issues.*') && request('section')) || request()->routeIs('admin.smriti.*')])>Smriti</a>
         <a href="{{ route('admin.entries.index') }}" @class(['active' => request()->routeIs('admin.entries.*', 'admin.periods.*', 'admin.topics.*')])>Entries</a>
         <a href="{{ route('admin.feedback.index') }}" @class(['active' => request()->routeIs('admin.feedback.*')])>Feedback</a>
         <a href="{{ route('admin.comments.index') }}" @class(['active' => request()->routeIs('admin.comments.*')])>Comments</a>

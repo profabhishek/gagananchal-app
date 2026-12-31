@@ -32,7 +32,10 @@ class IssueController extends Controller
         $issues = $inSection(Issue::query())->withCount(['likes', 'comments'])
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             ->when($filters['year'] ?? null, fn ($q, $y) => $q->where('year', $y))
-            ->when($filters['q'] ?? null, fn ($q, $term) => $q->where('title', 'like', '%'.addcslashes($term, '%_\\').'%'))
+            ->when($filters['q'] ?? null, function ($q, $text) {
+                $term = '%'.addcslashes($text, '%_\\').'%';
+                $q->where(fn ($w) => $w->where('title', 'like', $term)->orWhere('title_hi', 'like', $term)->orWhere('author', 'like', $term)->orWhere('author_hi', 'like', $term));
+            })
             ->newestFirst()
             ->paginate(25)
             ->withQueryString();
@@ -45,12 +48,13 @@ class IssueController extends Controller
         ]);
     }
 
-    public function create(Request $request): View
+    public function create(Request $request): View|RedirectResponse
     {
-        $section = $request->query('section');
-        $section = is_string($section) && isset(Issue::SMRITI[$section]) ? $section : ($section ? array_key_first(Issue::SMRITI) : null);
+        if ($request->filled('section')) {
+            return redirect()->route('admin.smriti.create', ['section' => $request->query('section')]);
+        }
 
-        return view('admin.issues.form', ['issue' => new Issue(['section' => $section])]);
+        return view('admin.issues.form', ['issue' => new Issue]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -112,9 +116,9 @@ class IssueController extends Controller
     {
         $data = $request->validate([
             'section' => ['nullable', Rule::in(array_keys(Issue::SMRITI))],
-            'author' => ['nullable', 'string', 'max:150'],
-            'title' => ['required', 'string', 'max:255'],
-            'title_hi' => ['nullable', 'string', 'max:255'],
+            ...Issue::SMRITI_RULES,
+            'title' => ['nullable', Rule::requiredIf(! $request->filled('section')), 'string', 'max:255'],
+            'country' => ['nullable', Rule::in(array_keys(config('countries')))],
             'volume' => ['nullable', 'integer', 'between:1,999'],
             'issue_no' => ['nullable', 'string', 'max:20'],
             'period' => ['nullable', 'string', 'max:60'],
@@ -125,6 +129,9 @@ class IssueController extends Controller
         ]);
 
         $data['section'] = $data['section'] ?? null;
+        if ($data['section']) {
+            $data = Issue::withSmritiTitle($data);
+        }
         $data['is_special'] = $request->boolean('is_special');
         if (empty($data['sort_order'])) {
             $data['sort_order'] = IssueTitleParser::sortKey($data['year'] ?? null, $data['period'] ?? null, $data['released_on'] ?? null);

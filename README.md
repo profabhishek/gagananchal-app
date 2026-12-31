@@ -12,6 +12,12 @@ Backend setup and server deployment: [backend/README.md](backend/README.md). App
 
 Never commit `.env` files or database passwords.
 
+## Version 1.4.1 (December 2026)
+
+- **Smriti Ke Sandarbh Se: Admin → Smriti → Add entries.** Several entries at once, each one a page range of an issue already in the app, of one big PDF, or a small PDF of its own (author, category and year are read from the file name). No volume, issue number, month or date. New fields: country, author in Hindi, name of the special issue. An entry without a title is called after its country.
+- **Topics: Admin → Entries → By topic → Add many topics at once**, one on each line as `Hindi | English`.
+- The app shows the author in the chosen language, the special issue and the year (the country too, when it is not already the title).
+
 ## Version 1.4 (December 2026)
 
 - **Login is by e-mail OTP only.** SMS OTP was removed. App 1.3.0 and older keep working: they ask for the e-mail address too.

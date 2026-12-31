@@ -10,6 +10,7 @@ use App\Models\Device;
 use App\Models\Feedback;
 use App\Models\Issue;
 use App\Models\IssueComment;
+use App\Models\IssuePage;
 use App\Models\User;
 use App\Support\Phone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -187,10 +188,64 @@ class InteractionTest extends TestCase
         $admin = User::factory()->create();
         $this->actingAs($admin)->get('/admin/issues')->assertOk()->assertSee('Normal')->assertDontSee('Atal poem');
         $this->actingAs($admin)->get('/admin/issues?section=smriti')->assertOk()->assertSee('Atal poem')->assertDontSee('>Normal<', false);
-        $this->actingAs($admin)->get('/admin/issues/create?section=atal_kavita')->assertOk();
+        $this->actingAs($admin)->get('/admin/issues/create?section=atal_kavita')->assertRedirect('/admin/smriti/add?section=atal_kavita');
         $this->actingAs($admin)->post('/admin/issues', ['title' => 'New', 'section' => 'pravasi_kalam', 'author' => 'X'])->assertRedirect();
         $this->assertSame('pravasi_kalam', Issue::latest('id')->first()->section);
         $this->actingAs($admin)->get('/admin/issues/'.$s->id.'/edit')->assertOk();
+    }
+
+    public function test_smriti_entry_from_pages_of_an_issue(): void
+    {
+        Storage::fake('issues');
+        $src = $this->issue(['title' => "Special issue 'Hindi abroad'", 'year' => 2024, 'is_special' => true, 'page_count' => 5]);
+        for ($n = 1; $n <= 5; $n++) {
+            Storage::disk('issues')->put("{$src->id}/p$n.webp", "image $n");
+            Storage::disk('issues')->put("{$src->id}/t$n.webp", "thumb $n");
+            IssuePage::create(['issue_id' => $src->id, 'page_no' => $n, 'image_path' => "{$src->id}/p$n.webp", 'thumb_path' => "{$src->id}/t$n.webp", 'width' => 100, 'height' => 140]);
+        }
+        $this->get('/admin/smriti/add')->assertRedirect('/admin/login');
+        $this->actingAs(User::factory()->create());
+        $this->get('/admin/smriti/add?section=pravasi_kalam')->assertOk()->assertSee('Hindi abroad')->assertSee('फ़ीजी');
+
+        $entry = ['section' => 'pravasi_kalam', 'country' => 'FJ', 'author' => 'Subashni Lata Kumar', 'author_hi' => 'सुभाषिनी लता कुमार', 'year' => 2024, 'is_special' => true, 'source_title' => 'विदेश में हिंदी'];
+        $id = $this->postJson('/admin/smriti', $entry)->assertOk()->json('id');
+        $this->postJson('/admin/smriti', ['id' => $id] + $entry)->assertOk()->assertJsonPath('id', $id); // tried again: the same entry
+        $this->postJson('/admin/smriti', ['section' => 'nope'] + $entry)->assertStatus(422);
+        $this->postJson('/admin/smriti', ['section' => 'atal_kavita'])->assertStatus(422)->assertJsonValidationErrors('title');
+
+        $this->postJson("/admin/smriti/$id/copy", ['source_id' => $src->id, 'from' => 4, 'to' => 6])->assertStatus(422);
+        $this->postJson("/admin/smriti/$id/copy", ['source_id' => $src->id, 'from' => 3, 'to' => 2])->assertStatus(422);
+        $this->postJson("/admin/smriti/$id/copy", ['source_id' => $src->id, 'from' => 2, 'to' => 4])->assertOk()->assertJson(['pages' => 3]);
+        $this->postJson("/admin/import/$id/publish")->assertOk();
+
+        $api = $this->getJson("/api/v1/issues/$id")->assertOk()->assertJsonCount(3, 'data.pages')
+            ->assertJsonPath('data.title', 'Fiji')->assertJsonPath('data.title_hi', 'फ़ीजी')->assertJsonPath('data.country_hi', 'फ़ीजी')
+            ->assertJsonPath('data.author', 'Subashni Lata Kumar')->assertJsonPath('data.author_hi', 'सुभाषिनी लता कुमार')
+            ->assertJsonPath('data.volume', null)->assertJsonPath('data.is_special', true)->assertJsonPath('data.source_title', 'विदेश में हिंदी');
+        $this->assertSame([1, 2, 3], array_column($api->json('data.pages'), 'n'));
+        $this->assertSame(['image 2', 'image 3', 'image 4'], Issue::find($id)->pages->map(fn ($p) => Storage::disk('issues')->get($p->image_path))->all());
+        $this->assertSame(5, $src->fresh()->pages()->count());
+
+        // published entries are not overwritten; deleting one leaves the issue's files alone
+        $this->postJson("/admin/smriti/$id/copy", ['source_id' => $src->id, 'from' => 1, 'to' => 1])->assertStatus(422);
+        $this->get("/admin/issues/$id/edit")->assertOk()->assertSee('सुभाषिनी लता कुमार')->assertDontSee('Issue number');
+        $this->put("/admin/issues/$id", ['section' => 'videshi_kalam', 'country' => 'AU', 'author' => 'Peter Friedlander', 'title' => '', 'title_hi' => '', 'year' => 2024])->assertSessionHasNoErrors();
+        $this->assertSame(['Australia', 'ऑस्ट्रेलिया', 'videshi_kalam'], [Issue::find($id)->title, Issue::find($id)->title_hi, Issue::find($id)->section]);
+        $this->get('/admin/issues?section=smriti&q=friedlander')->assertOk()->assertSee('Australia');
+        $this->delete("/admin/issues/$id")->assertRedirect();
+        Storage::disk('issues')->assertExists("{$src->id}/p3.webp");
+        $this->post('/admin/issues', ['title' => ''])->assertSessionHasErrors('title'); // a normal issue still needs one
+    }
+
+    public function test_many_topics_at_once(): void
+    {
+        ContributionTopic::create(['title_hi' => 'पुराना विषय', 'title_en' => 'Old topic', 'is_open' => true]);
+        $this->actingAs(User::factory()->create())->post('/admin/entries/topics/list', ['is_open' => 1,
+            'list' => "(iv) भारतीय संस्कृति का वैश्विक प्रभाव | The Global Influence of Indian Culture\r\n\r\n(viii) भारतीय लोककलाएं: परंपरा और नवाचार\n5. पुराना विषय\n(iv) भारतीय संस्कृति का वैश्विक प्रभाव"])
+            ->assertRedirect()->assertSessionHas('status', '2 topics added, 2 already in the list. No notification was sent.');
+        $this->assertSame([['भारतीय संस्कृति का वैश्विक प्रभाव', 'The Global Influence of Indian Culture'], ['भारतीय लोककलाएं: परंपरा और नवाचार', 'भारतीय लोककलाएं: परंपरा और नवाचार']],
+            ContributionTopic::latest('id')->limit(2)->get()->reverse()->map(fn ($t) => [$t->title_hi, $t->title_en])->values()->all());
+        $this->assertCount(3, $this->getJson('/api/v1/contributions/config')->json('topics'));
     }
 
     public function test_periods_past_open_and_last_date(): void

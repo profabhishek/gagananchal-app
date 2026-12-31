@@ -50,6 +50,7 @@ class IssueController extends Controller
                 ->where('title', 'like', $term)
                 ->orWhere('title_hi', 'like', $term)
                 ->orWhere('author', 'like', $term)
+                ->orWhere('author_hi', 'like', $term)
                 ->orWhere('period', 'like', $term)
                 ->orWhere('issue_no', 'like', $term));
         }
@@ -103,7 +104,11 @@ class IssueController extends Controller
         return [
             'id' => $issue->id,
             'section' => $issue->section,
-            'author' => $issue->author,
+            'author' => $issue->author ?: $issue->author_hi,
+            'author_hi' => $issue->author_hi,
+            'country' => $issue->countryName(),
+            'country_hi' => $issue->countryName('hi'),
+            'source_title' => $issue->source_title,
             'title' => $issue->title,
             'title_hi' => $issue->title_hi,
             'volume' => $issue->volume,

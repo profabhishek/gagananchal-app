@@ -5,7 +5,7 @@
 <p><a href="{{ route('admin.issues.index', $issue->isSmriti() ? ['section' => 'smriti'] : []) }}">← {{ $issue->isSmriti() ? 'Smriti Ke Sandarbh Se' : 'All issues' }}</a></p>
 <div class="row" style="margin-bottom:16px">
     <div>
-        <h1>{{ $issue->exists ? $issue->title : ($issue->isSmriti() ? 'Add to Smriti Ke Sandarbh Se' : 'Add a new issue') }}</h1>
+        <h1>{{ $issue->exists ? $issue->title : 'Add a new issue' }}</h1>
         @if ($issue->exists)
             <span class="badge {{ $issue->status }}">{{ ['draft' => 'Waiting for PDF', 'ready' => 'Converted, not published', 'published' => 'Published'][$issue->status] }}</span>
             <span class="muted">{{ $issue->page_count ? $issue->page_count.' pages' : '' }}</span>
@@ -20,6 +20,7 @@
     @if ($issue->exists) @method('PUT') @endif
     <h2>1. Details</h2>
     <div class="grid">
+        @if ($issue->exists)
         <div class="field">
             <label for="section">Where it appears</label>
             <select id="section" name="section">
@@ -31,20 +32,44 @@
                 </optgroup>
             </select>
         </div>
+        @endif
+        @if ($issue->isSmriti())
         <div class="field">
-            <label for="author">Author (optional)</label>
-            <input id="author" type="text" name="author" maxlength="150" value="{{ old('author', $issue->author) }}">
-            <div class="hint">Shown under the title in Smriti Ke Sandarbh Se.</div>
+            <label for="country">Country</label>
+            <select id="country" name="country">
+                <option value="">—</option>
+                @foreach (config('countries') as $iso => $c)<option value="{{ $iso }}" @selected(old('country', $issue->country) === $iso)>{{ $c[0] }} · {{ config("countries_hi.$iso") }}</option>@endforeach
+            </select>
         </div>
+        <div class="field">
+            <label for="author">Author (English)</label>
+            <input id="author" type="text" name="author" maxlength="150" value="{{ old('author', $issue->author) }}">
+        </div>
+        <div class="field">
+            <label for="author_hi">Author (Hindi)</label>
+            <input id="author_hi" type="text" name="author_hi" maxlength="150" value="{{ old('author_hi', $issue->author_hi) }}">
+        </div>
+        @endif
         <div class="field" style="grid-column:1/-1">
             <label for="title">Title (English)</label>
-            <input id="title" type="text" name="title" value="{{ old('title', $issue->title) }}" required placeholder="Gagananchal Vol-49 Issue 4 (July-August) 2026">
+            <input id="title" type="text" name="title" value="{{ old('title', $issue->title) }}" @required(! $issue->isSmriti()) @unless ($issue->isSmriti()) placeholder="Gagananchal Vol-49 Issue 4 (July-August) 2026" @endunless>
+            @if ($issue->isSmriti())<div class="hint">Leave both titles empty to use the country's name.</div>@endif
         </div>
         <div class="field" style="grid-column:1/-1">
             <label for="title_hi">Title in Hindi (optional)</label>
-            <input id="title_hi" type="text" name="title_hi" value="{{ old('title_hi', $issue->title_hi) }}" placeholder="गगनांचल खंड 49, अंक 4 (जुलाई–अगस्त 2026)">
-            <div class="hint">Shown in the app when its language is Hindi. Leave empty to build it from the fields below.</div>
+            <input id="title_hi" type="text" name="title_hi" value="{{ old('title_hi', $issue->title_hi) }}" @unless ($issue->isSmriti()) placeholder="गगनांचल खंड 49, अंक 4 (जुलाई–अगस्त 2026)" @endunless>
+            <div class="hint">Shown in the app when its language is Hindi.@unless ($issue->isSmriti()) Leave empty to build it from the fields below.@endunless</div>
         </div>
+        <div class="field">
+            <label for="year">Year</label>
+            <input id="year" type="number" name="year" value="{{ old('year', $issue->year) }}" min="1950" max="2100">
+        </div>
+        @if ($issue->isSmriti())
+        <div class="field">
+            <label for="source_title">Name of the special issue (optional)</label>
+            <input id="source_title" type="text" name="source_title" maxlength="150" value="{{ old('source_title', $issue->source_title) }}" placeholder="विदेश में हिंदी">
+        </div>
+        @else
         <div class="field">
             <label for="volume">Volume</label>
             <input id="volume" type="number" name="volume" value="{{ old('volume', $issue->volume) }}" min="1">
@@ -59,13 +84,10 @@
             <div class="hint">English month names, e.g. March-June</div>
         </div>
         <div class="field">
-            <label for="year">Year</label>
-            <input id="year" type="number" name="year" value="{{ old('year', $issue->year) }}" min="1950" max="2100">
-        </div>
-        <div class="field">
             <label for="released_on">Release date</label>
             <input id="released_on" type="date" name="released_on" value="{{ old('released_on', $issue->released_on?->toDateString()) }}">
         </div>
+        @endif
         <div class="field">
             <label for="sort_order">Order key (optional)</label>
             <input id="sort_order" type="number" name="sort_order" value="{{ old('sort_order', $issue->sort_order ?: '') }}" min="0">
@@ -102,6 +124,13 @@
                     @if ($issue->source_url)
                         <button class="gold" type="button" id="convert-source">Convert website PDF</button>
                     @endif
+                </div>
+                <div class="row mt">
+                    <label for="from" style="margin:0">Only pages</label>
+                    <input id="from" type="number" min="1" style="width:90px" placeholder="first">
+                    <span>to</span>
+                    <input id="to" type="number" min="1" style="width:90px" placeholder="last" aria-label="Last page">
+                    <span class="hint" style="margin:0">Leave empty for the whole PDF. Count pages from the start of the PDF file.</span>
                 </div>
                 @if ($issue->source_url)
                     <div class="hint">Website PDF: <a href="{{ $issue->source_url }}" target="_blank" rel="noopener">{{ basename(urldecode($issue->source_url)) }}</a></div>
@@ -154,7 +183,7 @@
 @push('scripts')
 @if ($issue->exists)
 <script type="module">
-import { convertIssue, downloadPdf } from '{{ asset('admin-assets/converter.js') }}?v=2';
+import { convertIssue, downloadPdf } from '{{ asset('admin-assets/converter.js') }}?v=3';
 
 const box = document.getElementById('converter');
 const d = box.dataset;
@@ -179,9 +208,10 @@ async function run(getData) {
     busy(true);
     try {
         log('Reading the PDF…');
+        const from = Number(document.getElementById('from').value) || 0, to = Number(document.getElementById('to').value) || 0;
         const pdfData = await getData();
         await convertIssue({
-            pdfData,
+            pdfData, from, to,
             endpoints: { pages: d.pages, store: d.store, finalize: d.finalize },
             imageWidth: Number(d.imageWidth), thumbWidth: Number(d.thumbWidth),
             onProgress: progress, onLog: log, signal: controller.signal,

@@ -41,7 +41,10 @@ function scaled(source, width) {
   return c;
 }
 
-async function renderPage(pdf, n, width) {
+/** Opens a PDF once; convertIssue({ pdf }) can then take several page ranges from it. */
+export const openPdf = (data) => pdfjsLib.getDocument({ data }).promise;
+
+export async function renderPage(pdf, n, width) {
   const page = await pdf.getPage(n);
   const base = page.getViewport({ scale: 1 });
   const scale = Math.min(width / base.width, 4);
@@ -84,18 +87,24 @@ async function postForm(url, form, tries = 3) {
  * Converts one issue. Pages already on the server are skipped, so a stopped
  * conversion continues where it left off.
  *
- * opts: { pdfData: ArrayBuffer, endpoints: {pages, store, finalize}, imageWidth, thumbWidth,
+ * With "from" and "to" only those pages of the PDF are used, numbered from 1, and every page is uploaded
+ * again (what is on the server may come from another range).
+ *
+ * opts: { pdfData: ArrayBuffer or pdf: from openPdf(), from, to, endpoints: {pages, store, finalize}, imageWidth, thumbWidth,
  *         onProgress(done, total), onLog(msg), signal }
  */
 export async function convertIssue(opts) {
   const { pdfData, endpoints, imageWidth = 1600, thumbWidth = 320, onProgress = () => {}, onLog = () => {}, signal } = opts;
 
-  const existing = await fetch(endpoints.pages, { headers: { Accept: 'application/json' } }).then((r) => r.json());
+  const pdf = opts.pdf ?? (await openPdf(pdfData));
+  const from = opts.from || 1;
+  const to = opts.to || pdf.numPages;
+  if (from < 1 || to < from || to > pdf.numPages) throw new Error(`This PDF has pages 1 to ${pdf.numPages}. Check the page numbers.`);
+  const total = to - from + 1;
+  const part = Boolean(opts.from || opts.to);
+  const existing = part ? {} : await fetch(endpoints.pages, { headers: { Accept: 'application/json' } }).then((r) => r.json());
   const have = new Set(existing.pages ?? []);
-
-  const pdf = await pdfjsLib.getDocument({ data: pdfData }).promise;
-  const total = pdf.numPages;
-  onLog(`PDF opened: ${total} pages.` + (have.size ? ` ${have.size} already uploaded, continuing.` : ''));
+  onLog((part ? `Taking pages ${from} to ${to} (${total} of ${pdf.numPages}).` : `PDF opened: ${total} pages.`) + (have.size ? ` ${have.size} already uploaded, continuing.` : ''));
 
   let done = 0;
   const inFlight = new Set();
@@ -109,7 +118,7 @@ export async function convertIssue(opts) {
       continue;
     }
 
-    const canvas = await renderPage(pdf, n, imageWidth);
+    const canvas = await renderPage(pdf, from + n - 1, imageWidth);
     const [image, thumb] = await Promise.all([toBlob(canvas, 0.82), toBlob(scaled(canvas, thumbWidth), 0.72)]);
     const form = new FormData();
     form.append('page_no', String(n));
@@ -129,14 +138,14 @@ export async function convertIssue(opts) {
   }
   await Promise.all(inFlight);
 
-  // Cover = page 1 at a medium size.
-  const coverCanvas = await renderPage(pdf, 1, 720);
+  // Cover = the first page at a medium size.
+  const coverCanvas = await renderPage(pdf, from, 720);
   const cover = await toBlob(coverCanvas, 0.85);
   const form = new FormData();
   form.append('total_pages', String(total));
   form.append('cover', cover, `cover.${cover.type === 'image/webp' ? 'webp' : 'jpg'}`);
   await postForm(endpoints.finalize, form);
-  await pdf.destroy();
+  if (!opts.pdf) await pdf.destroy();
 
   onLog(`Done: ${total} pages converted.`);
   return total;

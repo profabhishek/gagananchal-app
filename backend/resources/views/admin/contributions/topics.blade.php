@@ -23,4 +23,18 @@
         </tbody>
     </table>
 </div>
+
+<form class="card" method="post" action="{{ route('admin.topics.list') }}">
+    @csrf
+    <h2>Add many topics at once</h2>
+    <label for="list">One topic on each line</label>
+    <textarea id="list" name="list" rows="8" required placeholder="हिंदी विषय | English topic">{{ old('list') }}</textarea>
+    <div class="hint">Write the Hindi name, then <b>|</b> and the English name. English is optional. Numbers such as (iv) or 4. in front are removed, and topics already in the list are skipped.</div>
+    <div class="row mt" style="align-items:flex-end">
+        <div style="width:200px"><label for="list_last_date">Last date (optional)</label><input id="list_last_date" type="date" name="last_date" value="{{ old('last_date') }}"></div>
+        <label class="check"><input type="checkbox" name="is_open" value="1" checked> Open for entries now</label>
+        <div class="spacer"></div>
+        <button class="primary" type="submit">Add these topics</button>
+    </div>
+</form>
 @endsection
