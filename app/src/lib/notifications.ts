@@ -24,11 +24,11 @@ function projectId(): string | undefined {
 export type PushResult = 'enabled' | 'denied' | 'unavailable';
 
 /**
- * Asks permission (once), gets the Expo push token and registers this install with it.
- * Safe to call on every app start: nothing is shown if permission was already decided.
+ * Gets the Expo push token and registers this install with it. With `ask` the phone's permission
+ * dialog is shown if it was never decided; without it nothing is ever shown.
  * Also reports the install when notifications can't be used, so every start is counted once.
  */
-export async function enablePush(locale: string, token: string | null): Promise<PushResult> {
+export async function enablePush(locale: string, token: string | null, ask: boolean): Promise<PushResult> {
   if (Platform.OS === 'web') return 'unavailable';
   if (!Device.isDevice || !projectId()) {
     await reportInstall({ locale, token }).catch(() => {});
@@ -43,7 +43,7 @@ export async function enablePush(locale: string, token: string | null): Promise<
   }
 
   let { status } = await Notifications.getPermissionsAsync();
-  if (status !== 'granted') {
+  if (status !== 'granted' && ask) {
     ({ status } = await Notifications.requestPermissionsAsync());
   }
   if (status !== 'granted') {
@@ -60,6 +60,12 @@ export async function enablePush(locale: string, token: string | null): Promise<
     await reportInstall({ locale, token }).catch(() => {});
     return 'unavailable';
   }
+}
+
+/** Whether the phone lets the app show notifications. Never asks. */
+export async function pushAllowed(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  return (await Notifications.getPermissionsAsync()).status === 'granted';
 }
 
 /** Notifications switched off in the app: the server stops sending to this install. */

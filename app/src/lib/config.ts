@@ -23,4 +23,12 @@ export const ICCR_URL = extra.iccrUrl ?? 'https://iccr.gov.in/';
 export const MEA_URL = extra.meaUrl ?? 'https://www.mea.gov.in/';
 /** OAuth "Web application" client ID from Google Cloud (Android sign-in returns a token for it). Empty = Google button hidden. */
 export const GOOGLE_WEB_CLIENT_ID = extra.googleWebClientId ?? '';
+/**
+ * Switched off for now (January 2027): the app opens without asking for location or notifications.
+ * To ask for location again, set ASK_LOCATION to true AND in app.json move ACCESS_COARSE_LOCATION
+ * from android.blockedPermissions back to android.permissions.
+ */
+export const ASK_LOCATION: boolean = false;
+/** false = notifications are asked for only when the reader turns them on in Profile. */
+export const ASK_NOTIFICATIONS_ON_START: boolean = false;
 export const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';

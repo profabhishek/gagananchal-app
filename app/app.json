@@ -3,7 +3,7 @@
     "name": "गगनांचल",
     "slug": "gagananchal",
     "owner": "prof.abhishekjha",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "gagananchal",
@@ -29,11 +29,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
-      ],
+      "permissions": [],
       "blockedPermissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION",
         "SYSTEM_ALERT_WINDOW",
         "READ_EXTERNAL_STORAGE",

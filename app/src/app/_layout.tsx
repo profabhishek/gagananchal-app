@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, LOGIN_REQUIRED, useAuth } from '@/lib/auth';
+import { ASK_NOTIFICATIONS_ON_START } from '@/lib/config';
 import { EntriesProvider } from '@/lib/contributions';
 import { LOCATION_REQUIRED, LocationProvider, useLocationGate } from '@/lib/location';
 import { useOpenIssueFromNotification } from '@/lib/notification-open';
@@ -26,7 +27,7 @@ function AppShell() {
   const [fontsLoaded] = useFonts({ Mukta_400Regular, Mukta_500Medium, Mukta_700Bold, TiroDevanagariHindi_400Regular });
 
   const loaded = ready && fontsLoaded && auth.ready && location.status !== 'checking';
-  // Android: the app opens only after login and with location allowed. iPhone: always open.
+  // Android: the app opens only after login (and with location allowed, while ASK_LOCATION is on). iPhone: always open.
   const loggedIn = !LOGIN_REQUIRED || !!auth.token;
   const located = !LOCATION_REQUIRED || location.status === 'granted';
   const open = loggedIn && located;
@@ -38,11 +39,11 @@ function AppShell() {
   }, [loaded]);
 
   // Every start: count this install (city from the connection), and register for "new issue"
-  // notifications if they are switched on (asks permission the first time only).
+  // notifications if they are switched on and allowed on the phone.
   useEffect(() => {
     if (!loaded || !open || Platform.OS === 'web') return;
     const timer = setTimeout(() => {
-      if (settings.notifications) enablePush(settings.lang, auth.token).catch(() => {});
+      if (settings.notifications) enablePush(settings.lang, auth.token, ASK_NOTIFICATIONS_ON_START).catch(() => {});
       else disablePush(settings.lang, auth.token).catch(() => {});
     }, 2500);
     return () => clearTimeout(timer);

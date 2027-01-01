@@ -3,11 +3,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState, Linking, Platform } from 'react-native';
 
 import { useAuth } from './auth';
-import { API_URL } from './config';
+import { API_URL, ASK_LOCATION } from './config';
 import { request } from './http';
 
-/** Location is required on Android only. iPhone readers are never asked (the server notes the city from the connection). */
-export const LOCATION_REQUIRED = Platform.OS === 'android';
+/** Location is required on Android only, and only while ASK_LOCATION is on. iPhone readers are never asked (the server notes the city from the connection). */
+export const LOCATION_REQUIRED = ASK_LOCATION && Platform.OS === 'android';
 
 /**
  * checking      – not known yet

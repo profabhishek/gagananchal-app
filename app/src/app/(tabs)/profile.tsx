@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { BrandBar } from '@/components/brand-bar';
 import { BookmarkIcon, CheckIcon, ChevronRight, CommentIcon, PenIcon, PinIcon, ProfileIcon } from '@/components/icons';
@@ -10,7 +10,7 @@ import { OrnamentBand } from '@/components/ornament';
 import { LOGIN_REQUIRED, useAuth } from '@/lib/auth';
 import { ACCOUNT_DELETION_URL, APP_VERSION, ICCR_URL, MEA_URL, PRIVACY_URL, WEBSITE_URL } from '@/lib/config';
 import { ApiError } from '@/lib/http';
-import { disablePush, enablePush } from '@/lib/notifications';
+import { disablePush, enablePush, pushAllowed } from '@/lib/notifications';
 import { useSettings } from '@/lib/settings';
 import { FONTS, THEME_ORDER, THEMES } from '@/lib/themes';
 
@@ -21,11 +21,21 @@ export default function ProfileScreen() {
   const [pushNote, setPushNote] = useState<string | null>(null);
   const cardW = Math.floor((Math.min(width, 640) - 16 * 2 - 12) / 2);
 
+  // The switch is on only when the phone allows notifications too; checked again on return from phone Settings.
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    const check = () => pushAllowed().then(setAllowed, () => {});
+    check();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && check());
+    return () => sub.remove();
+  }, []);
+
   const onToggleNotifications = async (on: boolean) => {
     update({ notifications: on });
     setPushNote(null);
     if (on) {
-      const r = await enablePush(lang, auth.token);
+      const r = await enablePush(lang, auth.token, true);
+      setAllowed(await pushAllowed().catch(() => false));
       if (r === 'denied') setPushNote(t('notificationsDenied'));
     } else {
       await disablePush(lang, auth.token);
@@ -135,7 +145,7 @@ export default function ProfileScreen() {
         <View style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius }]}>
           <Text style={[styles.rowText, { color: theme.ink, flex: 1 }]}>{t('notificationsHint')}</Text>
           <Switch
-            value={settings.notifications}
+            value={settings.notifications && allowed}
             onValueChange={onToggleNotifications}
             trackColor={{ true: theme.primary, false: theme.line }}
             thumbColor="#fff"
