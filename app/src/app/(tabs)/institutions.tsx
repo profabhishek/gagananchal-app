@@ -151,7 +151,7 @@ function InstitutionCard({ item }: { item: Institution }) {
   const longText = (item.description?.length ?? 0) > 180;
 
   const mapQuery = encodeURIComponent([item.name, item.address, place].filter(Boolean).join(', '));
-  const mapUrl = Platform.OS === 'ios' ? `http://maps.apple.com/?q=${mapQuery}` : `geo:0,0?q=${mapQuery}`;
+  const mapUrl = Platform.OS === 'ios' ? `https://maps.apple.com/?q=${mapQuery}` : `geo:0,0?q=${mapQuery}`;
   const phone = item.phone?.split(/[,/]/)[0]?.replace(/[^\d+]/g, '');
   const website = item.website && /^https?:\/\//i.test(item.website) ? item.website : null;
   const open = (url: string) => Linking.openURL(url).catch(() => {});

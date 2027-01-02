@@ -43,7 +43,7 @@ class FeedbackController extends Controller
             'message' => ['required', 'string', 'min:3', 'max:5000'],
             'name' => ['required', 'string', 'min:2', 'max:100', 'regex:/^[\pL\pM .\'\-]+$/u'],
             'country' => ['required', 'string', 'size:2', 'alpha'],
-            'phone' => ['required', 'string', 'max:20'],
+            'phone' => ['nullable', 'string', 'max:20'], // optional in the iPhone app
             // the address used to log in is already confirmed, so only an account without one sends it
             'email' => [$user->email ? 'nullable' : 'required', 'string', 'email:rfc', 'max:190'],
         ]);
@@ -52,8 +52,9 @@ class FeedbackController extends Controller
         if (! $issue) {
             return $this->fail('Feedback can be given only on the last '.Feedback::ISSUES.' issues.', 'issue_id', 'closed');
         }
-        $phone = Phone::normalize($data['country'], $data['phone']);
-        if (! $phone) {
+        $given = trim((string) ($data['phone'] ?? ''));
+        $phone = $given === '' ? null : Phone::normalize($data['country'], $given);
+        if ($given !== '' && ! $phone) {
             return $this->fail('Enter a valid mobile number for this country.', 'phone');
         }
         $key = 'feedback:'.$user->id;
@@ -74,7 +75,7 @@ class FeedbackController extends Controller
                 'issue_en' => mb_substr($issue->label('en'), 0, 255),
                 'name' => $user->name,
                 'email' => $user->email ?: strtolower(trim($data['email'])),
-                'phone' => $phone,
+                'phone' => $phone ?? '',
                 'phone_country' => strtoupper($data['country']),
                 'message' => trim($data['message']),
                 'ip' => $ip,

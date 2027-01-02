@@ -55,5 +55,15 @@
     "web": "expo start --web",
     "lint": "expo lint"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "ios": {
+        "exclude": [
+          "expo-location",
+          "@react-native-google-signin/google-signin"
+        ]
+      }
+    }
+  }
 }

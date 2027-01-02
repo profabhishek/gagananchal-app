@@ -8,7 +8,7 @@ import { BrandBar } from '@/components/brand-bar';
 import { BookmarkIcon, CheckIcon, ChevronRight, CommentIcon, PinIcon, ProfileIcon } from '@/components/icons';
 import { OrnamentBand } from '@/components/ornament';
 import { LOGIN_REQUIRED, useAuth } from '@/lib/auth';
-import { ACCOUNT_DELETION_URL, APP_VERSION, ICCR_URL, MEA_URL, PRIVACY_URL, WEBSITE_URL } from '@/lib/config';
+import { ACCOUNT_DELETION_URL, CONTACT_EMAIL, APP_VERSION, ICCR_URL, MEA_URL, PRIVACY_URL, WEBSITE_URL } from '@/lib/config';
 import { ApiError } from '@/lib/http';
 import { disablePush, enablePush, pushAllowed } from '@/lib/notifications';
 import { useSettings } from '@/lib/settings';
@@ -151,6 +151,7 @@ export default function ProfileScreen() {
           <LinkRow label={t('website')} url={WEBSITE_URL} />
           <LinkRow label={t('iccrWebsite')} url={ICCR_URL} />
           <LinkRow label={t('meaWebsite')} url={MEA_URL} />
+          <LinkRow label={`${t('contact')}: ${CONTACT_EMAIL}`} url={`mailto:${CONTACT_EMAIL}`} />
           <LinkRow label={t('privacy')} url={PRIVACY_URL} />
           <LinkRow label={t('accountDeletionPage')} url={ACCOUNT_DELETION_URL} />
           <Text style={[styles.version, { color: theme.muted }]}>
@@ -310,7 +311,7 @@ function AccountActions() {
 function LinkRow({ label, url }: { label: string; url: string }) {
   const { theme } = useSettings();
   return (
-    <Pressable onPress={() => Linking.openURL(url)} style={styles.linkRow} accessibilityRole="link">
+    <Pressable onPress={() => Linking.openURL(url).catch(() => {})} style={styles.linkRow} accessibilityRole="link">
       <Text style={[styles.rowText, { color: theme.primary, textDecorationLine: 'underline' }]}>{label}</Text>
     </Pressable>
   );

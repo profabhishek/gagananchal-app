@@ -41,6 +41,7 @@ const strings = {
   notificationsDenied: { hi: 'फ़ोन की सेटिंग्स में सूचनाएँ चालू करें', en: 'Turn on notifications in your phone settings' },
   about: { hi: 'जानकारी', en: 'About' },
   website: { hi: 'ICCR वेबसाइट पर गगनांचल', en: 'Gagananchal on the ICCR website' },
+  contact: { hi: 'संपर्क', en: 'Contact' },
   privacy: { hi: 'गोपनीयता नीति', en: 'Privacy policy' },
   version: { hi: 'संस्करण', en: 'Version' },
   back: { hi: 'वापस', en: 'Back' },
@@ -73,8 +74,8 @@ const strings = {
   invalidMobile: { hi: 'सही 10 अंकों का मोबाइल नंबर लिखें (6, 7, 8 या 9 से शुरू)', en: 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9' },
   invalidOtp: { hi: '6 अंकों का OTP लिखें', en: 'Enter the 6-digit OTP' },
   loginConsent: {
-    hi: 'आगे बढ़कर आप ICCR की गोपनीयता नीति से सहमत होते हैं। आपका नाम, ईमेल/मोबाइल और स्थान ICCR के पास सुरक्षित रहेगा।',
-    en: 'By continuing you agree to the ICCR privacy policy. Your name, e-mail/mobile and location are kept by ICCR.',
+    hi: 'आगे बढ़कर आप ICCR की गोपनीयता नीति और इन नियमों से सहमत होते हैं: अपमानजनक, घृणा फैलाने वाली, अश्लील या गैरकानूनी सामग्री की अनुमति बिल्कुल नहीं है। ऐसी सामग्री हटा दी जाती है और भेजने वाले को रोक दिया जाता है। ICCR आपका नाम, ईमेल और शहर (इंटरनेट कनेक्शन से अनुमानित) रखता है।',
+    en: 'By continuing you agree to the ICCR privacy policy and to these rules: abusive, hateful, sexual or unlawful content is not tolerated. It is removed and its sender is blocked. ICCR keeps your name, e-mail and city (estimated from your internet connection).',
   },
   noInternet: { hi: 'इंटरनेट से जुड़ नहीं सका। कनेक्शन जाँचकर फिर कोशिश करें।', en: 'Could not connect. Check your internet and try again.' },
   somethingWrong: { hi: 'कुछ गड़बड़ हुई। कृपया फिर कोशिश करें।', en: 'Something went wrong. Please try again.' },
@@ -303,7 +304,7 @@ const strings = {
   smritiPage: { hi: 'पृष्ठ', en: 'page' },
   smritiPages: { hi: 'पृष्ठ', en: 'pages' },
   smritiRead: { hi: 'पढ़ें', en: 'Read' },
-  smritiEmpty: { hi: 'इस श्रेणी में रचनाएँ जल्द ही जोड़ी जाएँगी।', en: 'Entries will be added to this category soon.' },
+  smritiEmpty: { hi: 'इस श्रेणी में अभी कोई रचना नहीं है।', en: 'There are no entries in this category.' },
 } as const;
 
 export type StringKey = keyof typeof strings;

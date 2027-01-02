@@ -499,6 +499,17 @@ class InteractionTest extends TestCase
         $this->assertStringContainsString('Firebase', session('errors')->first('push'));
     }
 
+    /** Apple does not allow insisting on a number that feedback does not need. */
+    public function test_feedback_without_a_mobile_number(): void
+    {
+        $issue = $this->issue();
+        [, $h] = $this->reader();
+        $this->as($h)->postJson('/api/v1/feedback', ['issue_id' => $issue->id, 'message' => 'Good issue', 'name' => 'Anna', 'country' => 'IN', 'phone' => '', 'email' => 'a@example.com'])
+            ->assertStatus(201)->assertJsonPath('feedback.phone', '');
+        $this->actingAs(User::factory()->create())->get('/admin/feedback')->assertOk();
+        $this->actingAs(User::factory()->create())->get('/admin/feedback/1')->assertOk()->assertSee('Not given');
+    }
+
     public function test_feedback_on_the_last_three_issues(): void
     {
         $old = $this->issue(['title' => 'Old', 'sort_order' => 1]);

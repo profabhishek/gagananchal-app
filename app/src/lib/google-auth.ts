@@ -7,6 +7,7 @@ type Mod = typeof import('@react-native-google-signin/google-signin');
 
 let mod: Mod | null | undefined;
 function lib(): Mod | null {
+  if (Platform.OS !== 'android' || !GOOGLE_WEB_CLIENT_ID) return null;
   if (mod === undefined) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports

@@ -19,6 +19,9 @@ import { FONTS } from '@/lib/themes';
 
 const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.iso, label: c.name, hint: `+${c.code}` }));
 
+/** Apple does not allow asking for personal details that a feature does not need, so the number is optional on iPhone. */
+const PHONE_REQUIRED = Platform.OS !== 'ios';
+
 /** Feedback and suggestions on one of the last three issues. Name, number and e-mail address come from the login. */
 export default function FeedbackScreen() {
   const { theme, t, lang } = useSettings();
@@ -67,7 +70,7 @@ export default function FeedbackScreen() {
     if (!issues?.some((i) => i.id === issueId)) e.issue_id = t('choosePeriod');
     if (message.trim().length < 3) e.message = t('enterFeedback');
     if (name.trim().length < 2) e.name = t('enterName');
-    if (!checkMobile(country, phone)) e.phone = t(iso === 'IN' ? 'invalidMobile' : 'mobileLength');
+    if ((PHONE_REQUIRED || phone.trim()) && !checkMobile(country, phone)) e.phone = t(iso === 'IN' ? 'invalidMobile' : 'mobileLength');
     if (!verified && !EMAIL_RE.test(typedEmail.trim())) e.email = t('invalidEmail');
     setErrors(e);
     if (Object.keys(e).length || !issueId) {
@@ -196,7 +199,7 @@ export default function FeedbackScreen() {
             />
           </Field>
 
-          <Field theme={theme} label={t('mobileWithCode')} required error={errors.phone} hint={t('mobileFormHint')}>
+          <Field theme={theme} label={t('mobileWithCode')} required={PHONE_REQUIRED} error={errors.phone} hint={t('mobileFormHint')}>
             <View style={formStyles.mobileRow}>
               <Pressable
                 onPress={() => setSheet(true)}

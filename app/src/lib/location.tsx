@@ -1,10 +1,10 @@
-import * as Location from 'expo-location';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 
 import { useAuth } from './auth';
 import { API_URL, ASK_LOCATION } from './config';
 import { request } from './http';
+import Location from './native-location';
 
 /** Location is required on Android only, and only while ASK_LOCATION is on. iPhone readers are never asked (the server notes the city from the connection). */
 export const LOCATION_REQUIRED = ASK_LOCATION && Platform.OS === 'android';

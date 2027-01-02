@@ -9,6 +9,7 @@ type Extra = {
   iccrUrl?: string;
   meaUrl?: string;
   googleWebClientId?: string;
+  contactEmail?: string;
 };
 const extra = (Constants.expoConfig?.extra ?? {}) as Extra;
 
@@ -20,6 +21,8 @@ export const WEBSITE_URL = extra.websiteUrl ?? 'https://iccr.gov.in/publication/
 export const PRIVACY_URL = extra.privacyUrl ?? 'https://iccr.gov.in/privacy-policy';
 export const ACCOUNT_DELETION_URL = extra.accountDeletionUrl ?? 'https://iccr.gov.in/gagananchal-app/account-deletion';
 export const ICCR_URL = extra.iccrUrl ?? 'https://iccr.gov.in/';
+/** Shown in Profile; both app stores require a way to contact the publisher. */
+export const CONTACT_EMAIL = extra.contactEmail ?? 'po-egit@iccr.gov.in';
 export const MEA_URL = extra.meaUrl ?? 'https://www.mea.gov.in/';
 /** OAuth "Web application" client ID from Google Cloud (Android sign-in returns a token for it). Empty = Google button hidden. */
 export const GOOGLE_WEB_CLIENT_ID = extra.googleWebClientId ?? '';

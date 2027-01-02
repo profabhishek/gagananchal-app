@@ -10,7 +10,7 @@
     <table>
         <tr><th style="width:160px">Name</th><td>{{ $item->name }}</td></tr>
         <tr><th>E-mail</th><td><a href="mailto:{{ $item->email }}">{{ $item->email }}</a></td></tr>
-        <tr><th>Mobile</th><td>{{ $item->displayPhone() }} <span class="muted">({{ config('countries')[$item->phone_country][0] ?? $item->phone_country }})</span></td></tr>
+        <tr><th>Mobile</th><td>{{ $item->displayPhone() ?: 'Not given' }} <span class="muted">({{ config('countries')[$item->phone_country][0] ?? $item->phone_country }})</span></td></tr>
         <tr><th>Location</th><td>{{ $item->locationLabel() }}</td></tr>
         <tr><th>Sent on</th><td>{{ $item->created_at?->timezone('Asia/Kolkata')->format('d M Y, h:i A') }}</td></tr>
     </table>
