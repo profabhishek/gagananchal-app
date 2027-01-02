@@ -39,16 +39,20 @@ export async function request<T>(url: string, opts: Options = {}): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 20000);
   const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Encoding': 'identity' };
+  // ICCR's web server answers PATCH and DELETE with "403 Forbidden", so they travel as POST with the
+  // real method in "_method", which Laravel understands.
+  const hidden = opts.method === 'PATCH' || opts.method === 'DELETE' ? opts.method : null;
+  const payload = hidden ? { ...(opts.body as object | undefined), _method: hidden } : opts.body;
   let body: string | undefined;
-  if (opts.body !== undefined) {
+  if (payload !== undefined) {
     headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(opts.body);
+    body = JSON.stringify(payload);
   }
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
 
   let res: Response;
   try {
-    res = await fetch(url, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, signal: controller.signal });
+    res = await fetch(url, { method: hidden ? 'POST' : (opts.method ?? (body ? 'POST' : 'GET')), headers, body, signal: controller.signal });
   } catch (e) {
     const reason = controller.signal.aborted ? 'timeout' : e instanceof Error ? e.message : String(e);
     // fetch only says "Network request failed"; ask the phone's network layer for the real cause

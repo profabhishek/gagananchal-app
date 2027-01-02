@@ -365,6 +365,18 @@ class InteractionTest extends TestCase
         $this->assertSame('गिरमिटिया देशों में भारत', Contribution::first()->topic_hi);
     }
 
+    /** ICCR's web server blocks PATCH and DELETE, so the app sends them as POST with "_method". */
+    public function test_patch_and_delete_work_as_post(): void
+    {
+        [$u, $h] = $this->reader();
+        $issue = $this->issue();
+        $this->as($h)->postJson('/api/v1/me', ['_method' => 'PATCH', 'name' => 'Anna Maria'])->assertOk()->assertJsonPath('user.name', 'Anna Maria');
+        $this->as($h)->postJson("/api/v1/issues/{$issue->id}/like")->assertOk()->assertJsonPath('liked', true);
+        $this->as($h)->postJson("/api/v1/issues/{$issue->id}/like", ['_method' => 'DELETE'])->assertOk()->assertJsonPath('liked', false);
+        $this->as($h)->postJson('/api/v1/me', ['_method' => 'DELETE'])->assertOk();
+        $this->assertNull(AppUser::find($u->id));
+    }
+
     public function test_general_section_and_its_switch(): void
     {
         [, $h] = $this->reader();
