@@ -32,7 +32,7 @@ Never commit `.env` files or database passwords.
 - **Topic of an issue**: Admin → Entries → By issue. Each two-month issue can have one fixed topic; everything sent for it comes under that topic.
 - **General section** in the Submit tab ("हिन्दी साहित्य / कला / संस्कृति आलेख एवं कविताएँ"): no issue or topic to choose. Switch in Admin → Entries.
 - **Articles** typed in the app must have 3000–5000 words (`min_words`, `max_words` in `backend/config/gagananchal.php`); poems and attached files are not limited.
-- Last dates are not shown in the app; entries still close on them. The Information Form is switched off.
+- Last dates: app 1.5 has no place of its own for them, so the server adds them to the topic text. The Information Form is switched off.
 
 ## Version 1.2 (December 2026)
 

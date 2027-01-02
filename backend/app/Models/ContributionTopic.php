@@ -34,7 +34,9 @@ class ContributionTopic extends Model
 
     public function toApi(): array
     {
-        // the last date is not shown in the app; the topic still closes on it
-        return ['id' => $this->id, 'hi' => $this->title_hi, 'en' => $this->title_en, 'last_date' => null];
+        // app 1.5 has no place of its own for the last date, so it is part of the title for every version
+        $date = fn (string $lang) => $this->last_date ? ' ('.ContributionPeriod::lastDateText($this->last_date, $lang).')' : '';
+
+        return ['id' => $this->id, 'hi' => $this->title_hi.$date('hi'), 'en' => $this->title_en.$date('en'), 'last_date' => null];
     }
 }

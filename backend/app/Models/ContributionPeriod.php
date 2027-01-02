@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -47,6 +48,14 @@ class ContributionPeriod extends Model
         return $m[$this->start_month].'–'.$m[$this->start_month + 1].' '.$this->year;
     }
 
+    /** "अंतिम तिथि: 31 जनवरी 2027" / "Last date: 31 Jan 2027" */
+    public static function lastDateText(CarbonInterface $date, string $lang): string
+    {
+        $month = $lang === 'hi' ? self::HI[$date->month] : substr(self::EN[$date->month], 0, 3);
+
+        return ($lang === 'hi' ? 'अंतिम तिथि: ' : 'Last date: ').$date->day.' '.$month.' '.$date->year;
+    }
+
     /** The two months are over (India time). */
     public function isPast(): bool
     {
@@ -85,17 +94,25 @@ class ContributionPeriod extends Model
         return $out;
     }
 
+    /**
+     * App 1.5 has no place of its own for the last date, so it goes below the topic, or beside the months when
+     * the issue has no topic. Older versions do not know the topic and show "last_date" themselves.
+     */
     public function toApi(): array
     {
+        $date = fn (string $lang) => $this->last_date ? self::lastDateText($this->last_date, $lang) : null;
+        $label = fn (string $lang) => $this->label($lang).($date($lang) && ! $this->topic_hi ? ' · '.$date($lang) : '');
+        $topic = fn (string $lang, ?string $title) => $title && $date($lang) ? $title.($lang === 'hi' ? "\n" : ' · ').$date($lang) : $title; // the card has room for three lines
+
         return [
             'key' => $this->key(),
-            'label_hi' => $this->label('hi'),
-            'label_en' => $this->label('en'),
+            'label_hi' => $label('hi'),
+            'label_en' => $label('en'),
             'state' => $this->state(),
             // everything sent for this issue comes under this topic; null = any subject
-            'topic_hi' => $this->topic_hi,
-            'topic_en' => $this->topic_en,
-            'last_date' => null, // ICCR does not want the last date shown in the app; entries still close on it
+            'topic_hi' => $topic('hi', $this->topic_hi),
+            'topic_en' => $topic('en', $this->topic_en),
+            'last_date' => $this->topic_hi ? $this->last_date?->toDateString() : null, // without a topic it is already in the label
             // app version 1.2.0 cannot send an entry without choosing a topic; newer versions ignore this
             'topics' => $this->state() === 'open' ? [['no' => 1, 'hi' => $this->topic_hi ?? 'मौलिक रचना (कोई भी विषय)', 'en' => $this->topic_en ?? 'Original work (any subject)']] : [],
         ];

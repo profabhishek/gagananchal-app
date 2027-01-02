@@ -351,7 +351,8 @@ class InteractionTest extends TestCase
         $this->actingAs($admin)->get('/admin/entries/periods/2027-03')->assertOk()->assertSee('India in the Girmitiya Countries');
 
         $p = collect($this->getJson('/api/v1/contributions/config')->json('periods'))->firstWhere('key', '2027-03');
-        $this->assertSame(['गिरमिटिया देशों में भारत', null, 'open'], [$p['topic_hi'], $p['last_date'], $p['state']]);
+        $this->assertSame(["गिरमिटिया देशों में भारत\nअंतिम तिथि: 31 मार्च 2027", 'India in the Girmitiya Countries · Last date: 31 Mar 2027', 'मार्च–अप्रैल 2027', '2027-03-31', 'open'],
+            [$p['topic_hi'], $p['topic_en'], $p['label_hi'], $p['last_date'], $p['state']]);
 
         [, $h] = $this->reader();
         $data = ['period' => '2027-03', 'kind' => 'poem', 'name' => 'Anna', 'email' => 'a@example.com', 'country' => 'IN', 'phone' => '9876543210', 'body' => 'कविता', 'original' => '1'];
@@ -362,6 +363,12 @@ class InteractionTest extends TestCase
         $this->assertSame('Home', ContributionPeriod::first()->topic_hi);
         $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1])->assertSessionHasNoErrors();
         $this->assertNull(ContributionPeriod::first()->topic_hi);
+        // without a topic the date stands beside the months, and only once
+        ContributionPeriod::first()->update(['last_date' => '2027-03-31']);
+        $p = collect($this->getJson('/api/v1/contributions/config')->json('periods'))->firstWhere('key', '2027-03');
+        $this->assertSame(['मार्च–अप्रैल 2027 · अंतिम तिथि: 31 मार्च 2027', null, null], [$p['label_hi'], $p['topic_hi'], $p['last_date']]);
+        $topic = ContributionTopic::create(['title_hi' => 'घर', 'title_en' => 'Home', 'is_open' => true, 'last_date' => '2027-12-05']);
+        $this->assertSame(['घर (अंतिम तिथि: 5 दिसंबर 2027)', 'Home (Last date: 5 Dec 2027)'], [$topic->toApi()['hi'], $topic->toApi()['en']]);
         $this->assertSame('गिरमिटिया देशों में भारत', Contribution::first()->topic_hi);
     }
 
