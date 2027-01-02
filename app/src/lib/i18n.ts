@@ -228,7 +228,6 @@ const strings = {
   topicsCount: { hi: 'विषय', en: 'topics' },
   general: { hi: 'हिन्दी साहित्य / कला / संस्कृति आलेख एवं कविताएँ', en: 'Hindi literature / art / culture: articles and poems' },
   generalHint: { hi: 'अंक या विषय चुने बिना भेजें', en: 'Send without choosing an issue or topic' },
-  articleRules: { hi: 'लेख के नियम', en: 'Rules for articles' },
   wordLimit: { hi: 'शब्द सीमा', en: 'Word limit' },
   minWords: { hi: 'न्यूनतम', en: 'at least' },
   maxWords: { hi: 'अधिकतम', en: 'at most' },

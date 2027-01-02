@@ -18,7 +18,7 @@ const OPEN = '#1E7B4A';
 export default function SubmitTab() {
   const { theme, t, lang } = useSettings();
   const { token } = useAuth();
-  const { periods, topics, sections, words, config, refresh } = useEntries();
+  const { periods, topics, sections, config, refresh } = useEntries();
   const [refreshing, setRefreshing] = useState(false);
   const card = { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius + 6 };
   const go = (section: 'period' | 'topic' | 'general') => (token ? router.push({ pathname: '/contribute', params: { section } }) : router.push('/login'));
@@ -81,15 +81,6 @@ export default function SubmitTab() {
                   lines={topics.length ? topics.map((x) => (lang === 'hi' ? x.hi : x.en)) : [t('notOpenNow')]}
                 />
                 {sections.general && <Choice icon={BookIcon} title={t('general')} open onPress={() => go('general')} lines={[t('generalHint')]} />}
-                <View style={[styles.rules, { borderColor: theme.line, borderRadius: theme.radius + 4 }]}>
-                  <Text style={[styles.rulesTitle, { color: theme.ink }]}>{t('articleRules')}</Text>
-                  <Text style={[styles.body, { color: theme.ink }]}>
-                    {t('wordLimit')}: {t('minWords')} {words.min}, {t('maxWords')} {words.max} {t('words')}
-                  </Text>
-                  <Text style={[styles.body, { color: theme.ink }]}>
-                    {t('font')}: {t('fontName')}
-                  </Text>
-                </View>
                 {!periods.length && !topics.length && !sections.general && <Text style={[styles.body, { color: theme.muted }]}>{t('entriesClosed')}</Text>}
               </View>
             ) : (
@@ -168,11 +159,9 @@ const styles = StyleSheet.create({
   h2: { fontFamily: FONTS.bodyBold, fontSize: 19, lineHeight: 27 },
   body: { fontFamily: FONTS.body, fontSize: 15, lineHeight: 22 },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 14, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, minHeight: 68 },
-  choiceHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 3 },
-  choiceTitle: { flexShrink: 1, fontFamily: FONTS.bodyBold, fontSize: 17, lineHeight: 25 },
-  openTag: { flexShrink: 0, fontFamily: FONTS.bodyBold, fontSize: 12, lineHeight: 18, color: '#fff', backgroundColor: OPEN, borderRadius: 999, overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 1 },
-  rules: { borderWidth: 1, borderStyle: 'dashed', paddingHorizontal: 14, paddingVertical: 10 },
-  rulesTitle: { fontFamily: FONTS.bodyBold, fontSize: 15, lineHeight: 22 },
+  choiceHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  choiceTitle: { flex: 1, fontFamily: FONTS.bodyBold, fontSize: 17, lineHeight: 25 },
+  openTag: { flexShrink: 0, marginTop: 2, fontFamily: FONTS.bodyBold, fontSize: 12, lineHeight: 18, color: '#fff', backgroundColor: OPEN, borderRadius: 999, overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 1 },
   link: { fontFamily: FONTS.bodyBold, fontSize: 15 },
   off: { fontFamily: FONTS.body, fontSize: 16, lineHeight: 24, textAlign: 'center', marginTop: 40, paddingHorizontal: 20 },
 });
