@@ -6,24 +6,28 @@ import { API_URL } from './config';
 import type { PickedFile } from './form-api';
 import { request } from './http';
 
-/** Articles and poems, sent either for a two-month issue or on a topic: what is open, and sending an entry. */
+/** Articles and poems, sent for a two-month issue, on a topic, or in the general section: what is open, and sending an entry. */
 
-/** A topic open for entries; it has no months. */
-export type Topic = { id: number; hi: string; en: string; last_date: string | null };
-export type Period = { key: string; label_hi: string; label_en: string; state: 'past' | 'open' | 'closed'; last_date: string | null };
+/** A topic open for entries; it has no months. An issue's own topic (topic_hi/en of a period) is fixed by ICCR. */
+export type Topic = { id: number; hi: string; en: string };
+export type Period = { key: string; label_hi: string; label_en: string; state: 'past' | 'open' | 'closed'; topic_hi?: string | null; topic_en?: string | null };
+/** Parts of the Submit tab that the admin switches on and off. */
+export type Sections = { entries: boolean; general: boolean; scholar_form: boolean };
 export type EntryConfig = {
   open: boolean;
   /** switched on and off by the admin */
-  sections?: { entries: boolean; scholar_form: boolean };
+  sections?: Partial<Sections>;
   periods: Period[];
   topics?: Topic[];
   max_file_bytes: number;
   extensions: string[];
   max_text: number;
+  min_words?: number;
+  max_words?: number;
 };
 export type SentEntry = {
   reg_no: string;
-  section?: 'period' | 'topic';
+  section?: 'period' | 'topic' | 'general';
   period_hi: string;
   period_en: string;
   topic_hi: string | null;
@@ -60,11 +64,17 @@ type Ctx = {
   /** topics open for entries */
   topics: Topic[];
   isOpen: boolean;
-  sections: { entries: boolean; scholar_form: boolean };
+  sections: Sections;
+  /** word limit of an article */
+  words: { min: number; max: number };
   refresh: () => Promise<void>;
 };
-const BOTH = { entries: true, scholar_form: true };
-const EntriesContext = createContext<Ctx>({ config: null, periods: [], topics: [], isOpen: false, sections: BOTH, refresh: async () => {} });
+/** Until the server has answered. A server that does not know the general section yet does not accept it. */
+const AT_FIRST: Sections = { entries: true, general: false, scholar_form: false };
+const WORDS = { min: 3000, max: 5000 };
+
+export const countWords = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+const EntriesContext = createContext<Ctx>({ config: null, periods: [], topics: [], isOpen: false, sections: AT_FIRST, words: WORDS, refresh: async () => {} });
 
 /** Loaded at start and whenever the reader comes back to the app, for the Home banner and the dot on the tab. */
 export function EntriesProvider({ children }: { children: ReactNode }) {
@@ -93,10 +103,11 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const value = useMemo<Ctx>(() => {
-    const sections = config?.sections ?? BOTH;
+    const sections = { ...AT_FIRST, ...config?.sections };
+    const words = { min: config?.min_words ?? WORDS.min, max: config?.max_words ?? WORDS.max };
     const periods = sections.entries ? (config?.periods ?? []).filter((p) => p.state === 'open') : [];
     const topics = sections.entries ? (config?.topics ?? []) : [];
-    return { config, periods, topics, isOpen: periods.length + topics.length > 0, sections, refresh };
+    return { config, periods, topics, isOpen: periods.length + topics.length > 0 || sections.general, sections, words, refresh };
   }, [config, refresh]);
   return <EntriesContext.Provider value={value}>{children}</EntriesContext.Provider>;
 }

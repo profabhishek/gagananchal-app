@@ -343,6 +343,64 @@ class InteractionTest extends TestCase
         $this->assertNull(Device::where('platform', 'ios')->first()->push_token); // but gets no more notifications
     }
 
+    public function test_topic_of_an_issue_is_fixed_and_comes_from_the_admin(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1, 'last_date' => '2027-03-31', 'topic_hi' => 'गिरमिटिया देशों में भारत', 'topic_en' => 'India in the Girmitiya Countries'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get('/admin/entries/periods')->assertOk()->assertSee('गिरमिटिया देशों में भारत')->assertSee('Any subject');
+        $this->actingAs($admin)->get('/admin/entries/periods/2027-03')->assertOk()->assertSee('India in the Girmitiya Countries');
+
+        $p = collect($this->getJson('/api/v1/contributions/config')->json('periods'))->firstWhere('key', '2027-03');
+        $this->assertSame(['गिरमिटिया देशों में भारत', null, 'open'], [$p['topic_hi'], $p['last_date'], $p['state']]);
+
+        [, $h] = $this->reader();
+        $data = ['period' => '2027-03', 'kind' => 'poem', 'name' => 'Anna', 'email' => 'a@example.com', 'country' => 'IN', 'phone' => '9876543210', 'body' => 'कविता', 'original' => '1'];
+        $this->as($h)->postJson('/api/v1/contributions', $data)->assertStatus(201)->assertJsonPath('entry.section', 'period')
+            ->assertJsonPath('entry.topic_hi', 'गिरमिटिया देशों में भारत')->assertJsonPath('entry.period_en', 'March–April 2027');
+        // one language fills both; empty means any subject
+        $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1, 'topic_en' => 'Home'])->assertSessionHasNoErrors();
+        $this->assertSame('Home', ContributionPeriod::first()->topic_hi);
+        $this->actingAs($admin)->put('/admin/entries/periods/2027-03', ['is_open' => 1])->assertSessionHasNoErrors();
+        $this->assertNull(ContributionPeriod::first()->topic_hi);
+        $this->assertSame('गिरमिटिया देशों में भारत', Contribution::first()->topic_hi);
+    }
+
+    public function test_general_section_and_its_switch(): void
+    {
+        [, $h] = $this->reader();
+        $data = ['section' => 'general', 'kind' => 'poem', 'name' => 'Anna', 'email' => 'a@example.com', 'country' => 'IN', 'phone' => '9876543210', 'body' => 'कविता', 'original' => '1'];
+        $this->as($h)->postJson('/api/v1/contributions', $data)->assertStatus(201)->assertJsonPath('entry.section', 'general')->assertJsonPath('entry.topic_hi', null);
+        $e = Contribution::first();
+        $this->assertMatchesRegularExpression('/^GGN-G-\d{5}$/', $e->reg_no);
+        $this->as($h)->postJson('/api/v1/contributions', ['period' => '2027-03'] + $data)->assertStatus(422);
+        $this->as($h)->postJson('/api/v1/contributions', ['section' => 'other'] + $data)->assertStatus(422);
+
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->get('/admin/entries?for=general')->assertOk()->assertSee($e->reg_no)->assertSee('Literature / art / culture');
+        $this->actingAs($admin)->get('/admin/entries?for=topics')->assertOk()->assertDontSee($e->reg_no);
+        $this->actingAs($admin)->get("/admin/entries/{$e->id}")->assertOk();
+        $this->actingAs($admin)->put('/admin/entries/sections', ['section' => 'general', 'on' => 0])->assertRedirect();
+        $this->getJson('/api/v1/contributions/config')->assertJsonPath('sections.general', false)->assertJsonPath('sections.entries', true);
+        $this->as($h)->postJson('/api/v1/contributions', $data)->assertStatus(422)->assertJson(['code' => 'closed']);
+        $this->actingAs($admin)->put('/admin/entries/sections', ['section' => 'general', 'on' => 1]);
+        $this->actingAs($admin)->put('/admin/entries/sections', ['section' => 'entries', 'on' => 0]);
+        $this->getJson('/api/v1/contributions/config')->assertJsonPath('sections.general', false);
+    }
+
+    public function test_word_limit_is_for_typed_articles_only(): void
+    {
+        Storage::fake('local');
+        [, $h] = $this->reader();
+        $data = ['section' => 'general', 'kind' => 'article', 'name' => 'Anna', 'email' => 'a@example.com', 'country' => 'IN', 'phone' => '9876543210', 'original' => '1'];
+        foreach ([2999 => 422, 3000 => 201, 5000 => 201, 5001 => 422] as $words => $status) {
+            $res = $this->as($h)->postJson('/api/v1/contributions', $data + ['body' => rtrim(str_repeat("हिंदी\n", $words))])->assertStatus($status);
+            $status === 422 && $res->assertJsonValidationErrors('body');
+        }
+        $this->as($h)->postJson('/api/v1/contributions', ['kind' => 'poem', 'body' => 'दो शब्द'] + $data)->assertStatus(201);
+        $this->as($h)->post('/api/v1/contributions', $data + ['file' => UploadedFile::fake()->create('lekh.pdf', 200, 'application/pdf')], ['Accept' => 'application/json'])->assertStatus(201);
+        $this->getJson('/api/v1/contributions/config')->assertJson(['min_words' => 3000, 'max_words' => 5000]);
+    }
+
     public function test_topic_wise_entries_have_no_months(): void
     {
         config(['gagananchal.push_enabled' => true]);
@@ -360,11 +418,11 @@ class InteractionTest extends TestCase
         $this->assertNotNull($spring->notified_at);
 
         // only the open topic is offered, though no period is open
-        $this->getJson('/api/v1/contributions/config')->assertJson(['open' => true, 'sections' => ['entries' => true, 'scholar_form' => true]])
+        $this->getJson('/api/v1/contributions/config')->assertJson(['open' => true, 'sections' => ['entries' => true, 'general' => true, 'scholar_form' => false]])
             ->assertJsonCount(1, 'topics')->assertJsonPath('topics.0.en', 'वसंत');
 
         [, $h] = $this->reader();
-        $data = ['topic_id' => $spring->id, 'kind' => 'article', 'name' => 'Anna', 'email' => 'a@example.com', 'country' => 'IN', 'phone' => '9876543210', 'body' => 'लेख', 'original' => '1'];
+        $data = ['topic_id' => $spring->id, 'kind' => 'article', 'name' => 'Anna', 'email' => 'a@example.com', 'country' => 'IN', 'phone' => '9876543210', 'body' => str_repeat('लेख ', 3000), 'original' => '1'];
         $this->as($h)->postJson('/api/v1/contributions', $data)->assertStatus(201)
             ->assertJsonPath('entry.section', 'topic')->assertJsonPath('entry.topic_hi', 'वसंत');
         $this->assertMatchesRegularExpression('/^GGN-T\d{3}-\d{5}$/', Contribution::first()->reg_no);

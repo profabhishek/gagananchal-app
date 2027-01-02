@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   Pressable,
   RefreshControl,
@@ -14,7 +15,7 @@ import {
 } from 'react-native';
 
 import { BrandBar } from '@/components/brand-bar';
-import { ChevronDown, ChevronRight, CloseIcon, PenIcon, SearchIcon } from '@/components/icons';
+import { BackIcon, ChevronDown, ChevronRight, CloseIcon, PenIcon, SearchIcon } from '@/components/icons';
 import { IssueCover } from '@/components/issue-cover';
 import { PickerSheet } from '@/components/picker-sheet';
 import { SmritiSection } from '@/components/smriti-section';
@@ -31,10 +32,11 @@ const GAP = 16;
 export default function ShelfScreen() {
   const { theme, t, lang } = useSettings();
   const { width } = useWindowDimensions();
-  const { periods, topics, isOpen, refresh: refreshEntries } = useEntries();
+  const { periods, topics, sections, isOpen, refresh: refreshEntries } = useEntries();
   // "मार्च–अप्रैल 2027 · 3 विषय"
   const invited = [
     ...periods.map((p) => (lang === 'hi' ? p.label_hi : p.label_en)),
+    ...(!periods.length && !topics.length && sections.general ? [t('general')] : []),
     ...(topics.length > 1 ? [`${topics.length} ${t('topicsCount')}`] : topics.map((x) => (lang === 'hi' ? x.hi : x.en))),
   ].join(' · ');
 
@@ -108,8 +110,42 @@ export default function ShelfScreen() {
   const gridItems = latest ? filtered.slice(1) : filtered;
 
   const years = useMemo(() => [...new Set((issues ?? []).map((i) => i.year).filter((y): y is number => !!y))].sort((a, b) => b - a), [issues]);
-  const volumes = useMemo(() => [...new Set((issues ?? []).map((i) => i.volume).filter((v): v is number => !!v))].sort((a, b) => b - a), [issues]);
-  const hasSpecial = (issues ?? []).some((i) => i.is_special);
+  // with a year chosen, only what that year has is offered
+  const inYear = useMemo(() => (issues ?? []).filter((i) => year === null || i.year === year), [issues, year]);
+  const volumes = useMemo(() => [...new Set(inYear.map((i) => i.volume).filter((v): v is number => !!v))].sort((a, b) => b - a), [inYear]);
+  const hasSpecial = inYear.some((i) => i.is_special);
+
+  const chooseYear = (y: number | null) => {
+    const there = (issues ?? []).filter((i) => y === null || i.year === y);
+    setYear(y);
+    // a volume or "special" left over from another year would show nothing
+    if (volume !== null && !there.some((i) => i.volume === volume)) setVolume(null);
+    if (specialOnly && !there.some((i) => i.is_special)) setSpecialOnly(false);
+  };
+  const clearFilters = useCallback(() => {
+    setQuery('');
+    setYear(null);
+    setVolume(null);
+    setSpecialOnly(false);
+  }, []);
+
+  const listRef = useRef<FlatList<Issue>>(null);
+  // the page gets shorter or longer when filters go on or off, so start from its top
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [filtersActive]);
+
+  // the phone's back button leaves the filtered list first
+  useFocusEffect(
+    useCallback(() => {
+      if (!filtersActive) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        clearFilters();
+        return true;
+      });
+      return () => sub.remove();
+    }, [filtersActive, clearFilters]),
+  );
 
   const lastRead = findLastRead(progress, issues);
 
@@ -124,6 +160,7 @@ export default function ShelfScreen() {
         <Text style={[styles.tagline, { color: theme.muted }]} numberOfLines={1}>
           {t('tagline')}
         </Text>
+        <Text style={[styles.taglineOrg, { color: theme.ink }]}>{t('taglineOrg')}</Text>
       </BrandBar>
 
       {offline && (
@@ -132,42 +169,13 @@ export default function ShelfScreen() {
         </View>
       )}
 
-      {isOpen && !filtersActive && (
-        <Pressable
-          onPress={() => router.navigate('/form')}
-          style={[styles.invite, { backgroundColor: theme.primary, borderRadius: theme.radius }]}
-          accessibilityRole="button"
-        >
-          <PenIcon color={theme.onPrimary} size={30} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.inviteTitle, { color: theme.onPrimary }]}>{t('entriesOpen')}</Text>
-            <Text style={[styles.inviteText, { color: theme.onPrimary }]} numberOfLines={1}>
-              {invited}
-            </Text>
-          </View>
-          <ChevronRight color={theme.onPrimary} />
-        </Pressable>
-      )}
-
-      {lastRead && !filtersActive && (
-        <Pressable
-          onPress={() => open(lastRead.issue.id)}
-          style={[styles.continueCard, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius }]}
-          accessibilityRole="button"
-        >
-          {lastRead.issue.cover && <Image source={{ uri: lastRead.issue.cover }} style={styles.continueThumb} cachePolicy="disk" />}
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.kicker, { color: theme.accent }]}>{t('continueReading')}</Text>
-            <Text style={[styles.continueTitle, { color: theme.ink }]} numberOfLines={1}>
-              {issueHeading(lastRead.issue, lang)}
-            </Text>
-            <Text style={{ color: theme.muted, fontFamily: FONTS.body }}>
-              {t('page')} {lastRead.p.page} {t('of')} {lastRead.p.total}
-            </Text>
-            <View style={[styles.track, { backgroundColor: theme.line }]}>
-              <View style={[styles.trackFill, { backgroundColor: theme.primary, width: `${(lastRead.p.page / lastRead.p.total) * 100}%` }]} />
-            </View>
-          </View>
+      {filtersActive && (
+        <Pressable onPress={clearFilters} style={[styles.backRow, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius }]} accessibilityRole="button">
+          <BackIcon color={theme.primary} />
+          <Text style={[styles.backText, { color: theme.primary }]}>{t('backHome')}</Text>
+          <Text style={[styles.backCount, { color: theme.muted }]}>
+            {filtered.length} {lang === 'en' && filtered.length === 1 ? 'issue' : t('issuesCount')}
+          </Text>
         </Pressable>
       )}
 
@@ -196,9 +204,48 @@ export default function ShelfScreen() {
         </View>
       )}
 
+      {lastRead && !filtersActive && (
+        <Pressable
+          onPress={() => open(lastRead.issue.id)}
+          style={[styles.continueCard, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius }]}
+          accessibilityRole="button"
+        >
+          {lastRead.issue.cover && <Image source={{ uri: lastRead.issue.cover }} style={styles.continueThumb} cachePolicy="disk" />}
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.kicker, { color: theme.accent }]}>{t('continueReading')}</Text>
+            <Text style={[styles.continueTitle, { color: theme.ink }]} numberOfLines={1}>
+              {issueHeading(lastRead.issue, lang)}
+            </Text>
+            <Text style={{ color: theme.muted, fontFamily: FONTS.body }}>
+              {t('page')} {lastRead.p.page} {t('of')} {lastRead.p.total}
+            </Text>
+            <View style={[styles.track, { backgroundColor: theme.line }]}>
+              <View style={[styles.trackFill, { backgroundColor: theme.primary, width: `${(lastRead.p.page / lastRead.p.total) * 100}%` }]} />
+            </View>
+          </View>
+        </Pressable>
+      )}
+
+      {isOpen && !filtersActive && (
+        <Pressable
+          onPress={() => router.navigate('/form')}
+          style={[styles.invite, { backgroundColor: theme.primary, borderRadius: theme.radius }]}
+          accessibilityRole="button"
+        >
+          <PenIcon color={theme.onPrimary} size={30} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.inviteTitle, { color: theme.onPrimary }]}>{t('entriesOpen')}</Text>
+            <Text style={[styles.inviteText, { color: theme.onPrimary }]} numberOfLines={1}>
+              {invited}
+            </Text>
+          </View>
+          <ChevronRight color={theme.onPrimary} />
+        </Pressable>
+      )}
+
       {!filtersActive && <SmritiSection />}
 
-      <Text style={[styles.section, { color: theme.ink }]}>{t('allIssues')}</Text>
+      <Text style={[styles.section, { color: theme.ink }]}>{t('previousIssues')}</Text>
 
       <View style={[styles.search, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius + 4 }]}>
         <SearchIcon color={theme.muted} />
@@ -219,19 +266,14 @@ export default function ShelfScreen() {
       </View>
 
       <View style={styles.chips}>
-        <Chip label={year ? `${t('year')} ${year}` : t('allYears')} active={year !== null} onPress={() => setSheet('year')} dropdown />
+        <Chip label={year ? `${t('year')} ${year}` : t('year')} active={year !== null} onPress={() => setSheet('year')} dropdown />
         {volumes.length > 0 && (
-          <Chip label={volume ? `${t('volume')} ${volume}` : t('allVolumes')} active={volume !== null} onPress={() => setSheet('volume')} dropdown />
+          <Chip label={volume ? `${t('volume')} ${volume}` : t('volumeFilter')} active={volume !== null} onPress={() => setSheet('volume')} dropdown />
         )}
         {hasSpecial && <Chip label={t('special')} active={specialOnly} onPress={() => setSpecialOnly((v) => !v)} />}
         {filtersActive && (
           <Pressable
-            onPress={() => {
-              setQuery('');
-              setYear(null);
-              setVolume(null);
-              setSpecialOnly(false);
-            }}
+            onPress={clearFilters}
             style={styles.clearBtn}
           >
             <Text style={{ color: theme.primary, fontFamily: FONTS.bodyBold }}>{t('clear')}</Text>
@@ -271,6 +313,7 @@ export default function ShelfScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <FlatList
+        ref={listRef}
         key={`grid-${columns}`}
         data={gridItems}
         keyExtractor={(i) => String(i.id)}
@@ -294,15 +337,15 @@ export default function ShelfScreen() {
       <PickerSheet
         visible={sheet === 'year'}
         title={t('year')}
-        options={[{ value: null, label: t('allYears') }, ...years.map((y) => ({ value: y, label: String(y) }))]}
+        options={[{ value: null, label: t('all') }, ...years.map((y) => ({ value: y, label: String(y) }))]}
         selected={year}
-        onSelect={setYear}
+        onSelect={chooseYear}
         onClose={() => setSheet(null)}
       />
       <PickerSheet
         visible={sheet === 'volume'}
-        title={t('volume')}
-        options={[{ value: null, label: t('allVolumes') }, ...volumes.map((v) => ({ value: v, label: `${t('volume')} ${v}` }))]}
+        title={t('volumeFilter')}
+        options={[{ value: null, label: t('all') }, ...volumes.map((v) => ({ value: v, label: `${t('volume')} ${v}` }))]}
         selected={volume}
         onSelect={setVolume}
         onClose={() => setSheet(null)}
@@ -342,6 +385,10 @@ function Chip({ label, active, onPress, dropdown }: { label: string; active: boo
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   brand: { fontSize: 34, lineHeight: 50, textAlign: 'center' },
+  taglineOrg: { fontFamily: FONTS.bodyMedium, fontSize: 12.5, lineHeight: 18, textAlign: 'center' },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: H_PAD, marginTop: 14, paddingHorizontal: 10, minHeight: 48, borderWidth: 1 },
+  backText: { flex: 1, fontFamily: FONTS.bodyBold, fontSize: 16, lineHeight: 24 },
+  backCount: { fontFamily: FONTS.bodyMedium, fontSize: 14, lineHeight: 21 },
   tagline: { fontFamily: FONTS.body, fontSize: 13, marginTop: -6, textAlign: 'center' },
   notice: { marginHorizontal: H_PAD, marginTop: 12, padding: 10, borderRadius: 8, borderWidth: 1 },
   invite: { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: H_PAD, marginTop: 14, paddingHorizontal: 14, paddingVertical: 10 },

@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Throwable;
 
-/** Articles and poems sent from the app, for a two-month issue or on a topic that the admin has opened. */
+/** Articles and poems sent from the app, for a two-month issue or on a topic that the admin has opened, or in the general section. */
 class ContributionController extends Controller
 {
     /** What the app needs for the Home banner, the dot on the tab, the entry form and the login screen. */
@@ -42,6 +42,8 @@ class ContributionController extends Controller
             'max_file_bytes' => self::maxFileBytes(),
             'extensions' => $cfg['extensions'],
             'max_text' => $cfg['max_text'],
+            'min_words' => $cfg['min_words'],
+            'max_words' => $cfg['max_words'],
             'sms_countries' => [], // app 1.3.0 and older: nobody gets an OTP by SMS, so they ask for the e-mail address
         ])->header('Cache-Control', 'no-store');
     }
@@ -57,8 +59,9 @@ class ContributionController extends Controller
     {
         $cfg = config('gagananchal.contributions');
         $data = $request->validate([
-            // one of the two; app version 1.2.0 also sends "topic" with a period, which is not used
-            'period' => ['required_without:topic_id', 'prohibits:topic_id', 'regex:/^\d{4}-(01|03|05|07|09|11)$/'],
+            // one of the three; app version 1.2.0 also sends "topic" with a period, which is not used
+            'section' => ['nullable', Rule::in(['general']), 'prohibits:period,topic_id'],
+            'period' => ['required_without_all:topic_id,section', 'prohibits:topic_id', 'regex:/^\d{4}-(01|03|05|07|09|11)$/'],
             'topic_id' => ['nullable', 'integer'],
             'kind' => ['required', Rule::in(['article', 'poem'])],
             'name' => ['required', 'string', 'min:2', 'max:100', 'regex:/^[\pL\pM .\'\-]+$/u'],
@@ -75,10 +78,13 @@ class ContributionController extends Controller
         ]);
 
         $period = $topic = null;
-        if (! SubmitSections::enabled('entries')) {
-            return $this->fail('Entries are closed right now.', empty($data['topic_id']) ? 'period' : 'topic', 'closed');
+        $general = ! empty($data['section']);
+        if (! SubmitSections::enabled($general ? 'general' : 'entries')) {
+            return $this->fail('Entries are closed right now.', $general ? '_form' : (empty($data['topic_id']) ? 'period' : 'topic'), 'closed');
         }
-        if (! empty($data['topic_id'])) {
+        if ($general) {
+            // nothing to choose
+        } elseif (! empty($data['topic_id'])) {
             $topic = ContributionTopic::find($data['topic_id']);
             if (! $topic?->acceptsEntries()) {
                 return $this->fail('Entries are not open on this topic.', 'topic', 'closed');
@@ -89,6 +95,11 @@ class ContributionController extends Controller
             if (! $period || $period->state() !== 'open') {
                 return $this->fail('Entries are not open for this period.', 'period', 'closed');
             }
+        }
+        // An article typed in the app has a word limit; words in an attached file cannot be counted.
+        $words = count(preg_split('/\s+/u', trim((string) ($data['body'] ?? '')), -1, PREG_SPLIT_NO_EMPTY));
+        if ($data['kind'] === 'article' && ! $request->hasFile('file') && ($words < $cfg['min_words'] || $words > $cfg['max_words'])) {
+            return $this->fail("An article must have {$cfg['min_words']} to {$cfg['max_words']} words. Yours has {$words}.", 'body');
         }
         $phone = Phone::normalize($data['country'], $data['phone']);
         if (! $phone) {
@@ -103,7 +114,7 @@ class ContributionController extends Controller
 
         $file = $request->file('file');
         // random name, private folder: only the admin can download it
-        $path = $file?->storeAs('contributions/'.($period ? $period->key() : 'topic-'.$topic->id), Str::random(40).'.'.strtolower($file->getClientOriginalExtension()), 'local');
+        $path = $file?->storeAs('contributions/'.($period ? $period->key() : ($topic ? 'topic-'.$topic->id : 'general')), Str::random(40).'.'.strtolower($file->getClientOriginalExtension()), 'local');
         if ($file && ! $path) {
             return $this->fail('The file could not be saved. Please try again.', 'file', null, 500);
         }
@@ -114,10 +125,13 @@ class ContributionController extends Controller
 
         try {
             $entry = DB::transaction(function () use ($data, $period, $topic, $phone, $user, $file, $path, $ip, $place) {
-                $entry = ($period ?? $topic)->contributions()->create($place + [
+                $entry = Contribution::create($place + [
+                    'contribution_period_id' => $period?->id,
+                    'contribution_topic_id' => $topic?->id,
                     'app_user_id' => $user->id,
-                    'topic_hi' => $topic?->title_hi,
-                    'topic_en' => $topic?->title_en,
+                    // an issue's own topic is fixed: the reader does not choose it
+                    'topic_hi' => $topic ? $topic->title_hi : $period?->topic_hi,
+                    'topic_en' => $topic ? $topic->title_en : $period?->topic_en,
                     'kind' => $data['kind'],
                     'name' => trim(preg_replace('/\s+/u', ' ', $data['name'])),
                     'email' => strtolower(trim($data['email'])),
@@ -133,7 +147,7 @@ class ContributionController extends Controller
                 ]);
                 $entry->update(['reg_no' => $period
                     ? sprintf('GGN-%d%02d-%05d', $period->year, $period->start_month, $entry->id)
-                    : sprintf('GGN-T%03d-%05d', $topic->id, $entry->id)]);
+                    : ($topic ? sprintf('GGN-T%03d-%05d', $topic->id, $entry->id) : sprintf('GGN-G-%05d', $entry->id))]);
                 $user->useFormDetails($entry->name, $phone);
 
                 return $entry;

@@ -4,15 +4,27 @@ namespace App\Support;
 
 use App\Models\AppSetting;
 
-/** The two sections of the app's Submit tab, each switched on or off by the admin. */
+/** The sections of the app's Submit tab, each switched on or off by the admin. */
 class SubmitSections
 {
     /** key => name shown in the admin */
-    public const ALL = ['entries' => 'Send an article or poem', 'scholar_form' => 'Information Form'];
+    public const ALL = [
+        'entries' => 'Send an article or poem',
+        'general' => 'Hindi literature / art / culture: articles and poems',
+        'scholar_form' => 'Information Form',
+    ];
+
+    /** Off until the admin switches it on. */
+    private const OFF_AT_FIRST = ['scholar_form'];
 
     public static function enabled(string $key): bool
     {
-        return AppSetting::get('submit_'.$key, '1') === '1';
+        // the general section is one of the ways to send an article or poem
+        if ($key === 'general' && ! self::enabled('entries')) {
+            return false;
+        }
+
+        return AppSetting::get('submit_'.$key, in_array($key, self::OFF_AT_FIRST, true) ? '0' : '1') === '1';
     }
 
     public static function set(string $key, bool $on): void

@@ -21,7 +21,7 @@
             <input type="hidden" name="on" value="{{ $sections[$key] ? 0 : 1 }}">
             <button type="submit" role="switch" aria-checked="{{ $sections[$key] ? 'true' : 'false' }}" aria-label="{{ $name }}" class="switch"></button>
             <div><b>{{ $name }}</b> <span class="badge {{ $sections[$key] ? 'published' : 'draft' }}">{{ $sections[$key] ? 'On' : 'Off' }}</span>
-                <div class="hint">{{ $key === 'entries' ? 'Issue-wise and topic-wise entries.' : 'Hindi scholars and writers. This switch is for the app only; the form on the website is not affected.' }}</div></div>
+                <div class="hint">{{ ['entries' => 'Issue-wise and topic-wise entries.', 'general' => 'A third way to send: no issue and no topic to choose. Works only while “Send an article or poem” is on.'][$key] ?? 'Hindi scholars and writers. This switch is for the app only; the form on the website is not affected.' }}</div></div>
             @if ($key === 'entries')
                 <div class="spacer"></div>
                 <a class="btn" href="{{ route('admin.periods.index') }}">By issue (months)</a>
@@ -35,6 +35,7 @@
     <div style="flex:2;min-width:200px"><input type="search" name="q" value="{{ $filters['q'] }}" placeholder="Name, e-mail, mobile, city or Registration ID"></div>
     <div style="flex:1;min-width:210px"><select name="for"><option value="">All issues and topics</option>
         @foreach ($periods as $p)<option value="p{{ $p->id }}" @selected($filters['for'] === 'p'.$p->id)>{{ $p->label() }}</option>@endforeach
+        <option value="general" @selected($filters['for'] === 'general')>Literature / art / culture</option>
         <option value="topics" @selected($filters['for'] === 'topics')>All topic-wise entries</option>
         @foreach ($topics as $t)<option value="t{{ $t->id }}" @selected($filters['for'] === 't'.$t->id)>Topic: {{ $t->title_hi }}</option>@endforeach</select></div>
     <div style="flex:1;min-width:110px"><select name="kind"><option value="">Any type</option>

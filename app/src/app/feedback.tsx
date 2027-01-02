@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Redirect, router } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -107,7 +107,6 @@ export default function FeedbackScreen() {
             </View>
             <Row theme={theme} label={t('reference')} value={sent.ref_no} />
             <Row theme={theme} label={t('issue')} value={lang === 'hi' ? sent.issue_hi : sent.issue_en} />
-            <Button theme={theme} label={t('mySubmissions')} onPress={() => router.replace('/my-entries')} />
           </Card>
         </ScrollView>
       </View>

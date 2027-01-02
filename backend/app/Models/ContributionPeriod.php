@@ -18,7 +18,7 @@ class ContributionPeriod extends Model
 
     private const EN = [1 => 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-    protected $fillable = ['year', 'start_month', 'is_open', 'last_date', 'notified_at'];
+    protected $fillable = ['year', 'start_month', 'is_open', 'topic_hi', 'topic_en', 'last_date', 'notified_at'];
 
     protected function casts(): array
     {
@@ -92,9 +92,12 @@ class ContributionPeriod extends Model
             'label_hi' => $this->label('hi'),
             'label_en' => $this->label('en'),
             'state' => $this->state(),
-            'last_date' => $this->last_date?->toDateString(),
+            // everything sent for this issue comes under this topic; null = any subject
+            'topic_hi' => $this->topic_hi,
+            'topic_en' => $this->topic_en,
+            'last_date' => null, // ICCR does not want the last date shown in the app; entries still close on it
             // app version 1.2.0 cannot send an entry without choosing a topic; newer versions ignore this
-            'topics' => $this->state() === 'open' ? [['no' => 1, 'hi' => 'मौलिक रचना (कोई भी विषय)', 'en' => 'Original work (any subject)']] : [],
+            'topics' => $this->state() === 'open' ? [['no' => 1, 'hi' => $this->topic_hi ?? 'मौलिक रचना (कोई भी विषय)', 'en' => $this->topic_en ?? 'Original work (any subject)']] : [],
         ];
     }
 }

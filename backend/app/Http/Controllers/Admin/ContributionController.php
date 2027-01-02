@@ -117,8 +117,16 @@ class ContributionController extends Controller
         if ($period->isPast()) {
             return back()->withErrors(['period' => 'This period is over and can no longer be opened.']);
         }
-        $data = $this->validateOpening($request);
-        $period->fill(['is_open' => $request->boolean('is_open'), 'last_date' => $data['last_date'] ?? null])->save();
+        $data = $this->validateOpening($request) + $request->validate([
+            'topic_hi' => ['nullable', 'string', 'max:200'],
+            'topic_en' => ['nullable', 'string', 'max:200'],
+        ]);
+        $hi = trim((string) ($data['topic_hi'] ?? ''));
+        $en = trim((string) ($data['topic_en'] ?? ''));
+        $period->fill([
+            'is_open' => $request->boolean('is_open'), 'last_date' => $data['last_date'] ?? null,
+            'topic_hi' => $hi ?: ($en ?: null), 'topic_en' => $en ?: ($hi ?: null),
+        ])->save();
 
         return redirect()->route('admin.periods.index')->with('status', $this->saved($request, $period, $period->label(), fn () => $push->periodOpened($period)));
     }
@@ -249,7 +257,7 @@ class ContributionController extends Controller
 
         return [
             'q' => $str('q'),
-            'for' => preg_match('/^(topics|[pt]\d{1,18})$/', $str('for')) ? $str('for') : '',   // p12 = a period, t3 = a topic
+            'for' => preg_match('/^(topics|general|[pt]\d{1,18})$/', $str('for')) ? $str('for') : '',   // p12 = a period, t3 = a topic
             'kind' => in_array($str('kind'), ['article', 'poem'], true) ? $str('kind') : '',
             'status' => isset(Contribution::STATUSES[$str('status')]) ? $str('status') : '',
             'country' => $str('country'),
@@ -263,7 +271,8 @@ class ContributionController extends Controller
                 $term = '%'.addcslashes($f['q'], '%_\\').'%';
                 $q->where(fn ($w) => $w->where('name', 'like', $term)->orWhere('email', 'like', $term)->orWhere('reg_no', 'like', $term)->orWhere('phone', 'like', $term)->orWhere('city', 'like', $term));
             })
-            ->when($f['for'] === 'topics', fn ($q) => $q->whereNull('contribution_period_id'))
+            ->when($f['for'] === 'topics', fn ($q) => $q->whereNull('contribution_period_id')->whereNotNull('topic_hi'))
+            ->when($f['for'] === 'general', fn ($q) => $q->whereNull('contribution_period_id')->whereNull('topic_hi'))
             ->when(preg_match('/^([pt])(\d+)$/', $f['for'], $m) === 1, fn ($q) => $q->where($m[1] === 'p' ? 'contribution_period_id' : 'contribution_topic_id', (int) $m[2]))
             ->when($f['kind'] !== '', fn ($q) => $q->where('kind', $f['kind']))
             ->when($f['status'] !== '', fn ($q) => $q->where('status', $f['status']))

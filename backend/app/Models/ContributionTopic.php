@@ -34,6 +34,7 @@ class ContributionTopic extends Model
 
     public function toApi(): array
     {
-        return ['id' => $this->id, 'hi' => $this->title_hi, 'en' => $this->title_en, 'last_date' => $this->last_date?->toDateString()];
+        // the last date is not shown in the app; the topic still closes on it
+        return ['id' => $this->id, 'hi' => $this->title_hi, 'en' => $this->title_en, 'last_date' => null];
     }
 }

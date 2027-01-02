@@ -6,7 +6,7 @@ use App\Support\Phone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** An article or poem sent from the app, either for a two-month issue or on a topic. */
+/** An article or poem sent from the app, for a two-month issue, on a topic, or in the general section. */
 class Contribution extends Model
 {
     public const STATUSES = ['new' => 'New', 'shortlisted' => 'Shortlisted', 'accepted' => 'Accepted', 'rejected' => 'Not selected'];
@@ -30,12 +30,22 @@ class Contribution extends Model
     /** Sent on a topic, not for a two-month issue. */
     public function isTopicWise(): bool
     {
-        return $this->contribution_period_id === null;
+        return $this->contribution_period_id === null && ! $this->isGeneral();
     }
 
-    /** "March–April 2027", or "Topic-wise" */
+    /** Sent in "Hindi literature / art / culture": no issue and no topic. A deleted topic leaves its name here. */
+    public function isGeneral(): bool
+    {
+        return $this->contribution_period_id === null && $this->topic_hi === null;
+    }
+
+    /** "March–April 2027", "Topic-wise" or "Literature / art / culture" */
     public function sectionLabel(string $lang = 'en'): string
     {
+        if ($this->isGeneral()) {
+            return $lang === 'hi' ? 'हिन्दी साहित्य / कला / संस्कृति' : 'Literature / art / culture';
+        }
+
         return $this->isTopicWise() ? ($lang === 'hi' ? 'विषय के अनुसार' : 'Topic-wise') : $this->period->label($lang);
     }
 
@@ -58,7 +68,7 @@ class Contribution extends Model
     {
         return [
             'reg_no' => $this->reg_no,
-            'section' => $this->isTopicWise() ? 'topic' : 'period',
+            'section' => $this->isGeneral() ? 'general' : ($this->isTopicWise() ? 'topic' : 'period'),
             'period_hi' => $this->sectionLabel('hi'),
             'period_en' => $this->sectionLabel('en'),
             'topic_hi' => $this->topic_hi,

@@ -4,15 +4,14 @@ import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, Card, Field, fieldErrors, formStyles, inputStyle, Row, type Errors } from '@/components/form-ui';
-import { AttachIcon, CalendarIcon, CheckIcon, ChevronDown, CloseIcon, TopicIcon } from '@/components/icons';
+import { AttachIcon, BookIcon, CalendarIcon, CheckIcon, ChevronDown, CloseIcon, TopicIcon } from '@/components/icons';
 import { ScreenHeader } from '@/components/screen-header';
 import { SelectSheet } from '@/components/select-sheet';
 import { useAuth } from '@/lib/auth';
-import { entriesApi, useEntries, type SentEntry } from '@/lib/contributions';
+import { countWords, entriesApi, useEntries, type SentEntry } from '@/lib/contributions';
 import { COUNTRIES } from '@/lib/countries';
 import { checkMobile, EMAIL_RE, humanBytes, type PickedFile } from '@/lib/form-api';
 import { ApiError } from '@/lib/http';
-import { formatDate } from '@/lib/i18n';
 import { countryByIso, splitPhone } from '@/lib/phone';
 import { useSettings } from '@/lib/settings';
 import { FONTS } from '@/lib/themes';
@@ -27,18 +26,20 @@ const MIME: Record<string, string> = {
 };
 const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.iso, label: c.name, hint: `+${c.code}` }));
 
-type Section = 'period' | 'topic';
+type Section = 'period' | 'topic' | 'general';
+const SECTIONS = { period: { icon: CalendarIcon, title: 'byIssue' }, topic: { icon: TopicIcon, title: 'byTopic' }, general: { icon: BookIcon, title: 'general' } } as const;
 
-/** Sends an article or poem, either for a two-month issue (by months) or on a topic (no months). */
+/** Sends an article or poem, for a two-month issue (its topic is fixed), on a topic, or in the general section (nothing to choose). */
 export default function ContributeScreen() {
   const { theme, t, lang } = useSettings();
   const { token, user, refresh: refreshUser } = useAuth();
-  const { config, periods: openPeriods, topics, isOpen, refresh } = useEntries();
+  const { config, periods: openPeriods, topics, sections, words, isOpen, refresh } = useEntries();
   const params = useLocalSearchParams<{ section?: string; topic?: string }>();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const own = useMemo(() => splitPhone(user?.phone), [user?.phone]);
 
-  const [section, setSection] = useState<Section>(params.section === 'topic' || (params.section !== 'period' && !openPeriods.length) ? 'topic' : 'period');
+  // chosen on the Submit tab
+  const section: Section = params.section === 'general' || params.section === 'topic' ? params.section : 'period';
   // the only open choice needs no tap
   const [period, setPeriod] = useState(openPeriods.length === 1 ? openPeriods[0].key : '');
   const [topic, setTopic] = useState<number | null>(Number(params.topic) || (topics.length === 1 ? topics[0].id : null));
@@ -66,6 +67,9 @@ export default function ContributeScreen() {
   const maxBytes = config?.max_file_bytes ?? 10485760;
   const extensions = config?.extensions ?? Object.keys(MIME);
   const maxText = config?.max_text ?? 50000;
+  const typed = countWords(text);
+  const fixedTopic = openPeriods.find((p) => p.key === period);
+  const SectionIcon = SECTIONS[section].icon;
   const clear = (k: string) => setErrors((e) => (e[k] ? Object.fromEntries(Object.entries(e).filter(([key]) => key !== k)) : e));
   const toTop = () => scrollRef.current?.scrollTo({ y: 0, animated: true });
 
@@ -92,6 +96,7 @@ export default function ContributeScreen() {
     if (!EMAIL_RE.test(email.trim())) e.email = t('invalidEmail');
     if (!checkMobile(country, phone)) e.phone = t(iso === 'IN' ? 'invalidMobile' : 'mobileLength');
     if (!text.trim() && !file) e.body = t('textOrFile');
+    else if (kind === 'article' && !file && (typed < words.min || typed > words.max)) e.body = `${t('wordsOutside')} ${words.min}–${words.max} ${t('words')}`;
     if (!original) e.original = t('confirmOriginal');
     setErrors(e);
     if (Object.keys(e).length) {
@@ -101,7 +106,7 @@ export default function ContributeScreen() {
     setBusy(true);
     try {
       const res = await entriesApi.send(
-        { ...(section === 'period' ? { period } : { topic_id: String(topic) }), kind, name: name.trim(), email: email.trim(), country: iso, phone: phone.trim(), body: text.trim(), original: '1' },
+        { ...(section === 'period' ? { period } : section === 'topic' ? { topic_id: String(topic) } : { section }), kind, name: name.trim(), email: email.trim(), country: iso, phone: phone.trim(), body: text.trim(), original: '1' },
         file,
         token,
       );
@@ -136,11 +141,8 @@ export default function ContributeScreen() {
                 </Text>
               </View>
             </View>
-            {sent.topic_hi ? (
-              <Row theme={theme} label={t('topic')} value={(lang === 'hi' ? sent.topic_hi : sent.topic_en) ?? ''} />
-            ) : (
-              <Row theme={theme} label={t('period')} value={lang === 'hi' ? sent.period_hi : sent.period_en} />
-            )}
+            {sent.section === 'period' && <Row theme={theme} label={t('period')} value={lang === 'hi' ? sent.period_hi : sent.period_en} />}
+            {!!sent.topic_hi && <Row theme={theme} label={t('topic')} value={(lang === 'hi' ? sent.topic_hi : sent.topic_en) ?? ''} />}
             <Button theme={theme} label={t('share')} onPress={() => Share.share({ message: `Gagananchal – ICCR\n${t('stepDone')}: ${sent.reg_no}` }).catch(() => {})} />
             <Pressable
               onPress={() => {
@@ -170,26 +172,9 @@ export default function ContributeScreen() {
             <Text style={[formStyles.alert, { color: theme.primary, borderColor: theme.primary }]}>{errors._form || t('fixErrors')}</Text>
           )}
 
-          <View style={[styles.tabs, { backgroundColor: theme.bg, borderColor: theme.line }]} accessibilityRole="tablist">
-            {(['period', 'topic'] as const).map((k) => {
-              const active = section === k;
-              const Icon = k === 'period' ? CalendarIcon : TopicIcon;
-              return (
-                <Pressable
-                  key={k}
-                  onPress={() => {
-                    setSection(k);
-                    setErrors({});
-                  }}
-                  style={[styles.tab, active && { backgroundColor: theme.primary }]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Icon size={19} color={active ? theme.onPrimary : theme.muted} />
-                  <Text style={[styles.tabText, { color: active ? theme.onPrimary : theme.ink }]}>{t(k === 'period' ? 'byIssue' : 'byTopic')}</Text>
-                </Pressable>
-              );
-            })}
+          <View style={[styles.section, { backgroundColor: theme.bg, borderColor: theme.line }]}>
+            <SectionIcon size={24} color={theme.primary} />
+            <Text style={[styles.sectionText, { color: theme.ink }]}>{t(SECTIONS[section].title)}</Text>
           </View>
 
           {section === 'period' ? (
@@ -217,8 +202,17 @@ export default function ContributeScreen() {
                   );
                 })}
               </View>
+              {!!fixedTopic?.topic_hi && (
+                <View style={[styles.fixed, { borderColor: theme.accent, backgroundColor: theme.bg }]}>
+                  <TopicIcon size={22} color={theme.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[formStyles.small, { color: theme.muted }]}>{t('topic')}</Text>
+                    <Text style={[formStyles.inputText, { color: theme.ink, fontFamily: FONTS.bodyBold }]}>{lang === 'hi' ? fixedTopic.topic_hi : fixedTopic.topic_en}</Text>
+                  </View>
+                </View>
+              )}
             </Field>
-          ) : (
+          ) : section === 'topic' ? (
             <Field theme={theme} label={t('topic')} required error={errors.topic} hint={topics.length ? undefined : t('notOpenNow')}>
               {topics.map((x) => {
                 const active = topic === x.id;
@@ -236,16 +230,13 @@ export default function ContributeScreen() {
                     <View style={[styles.radio, { borderColor: active ? theme.primary : theme.muted }]}>{active && <View style={[styles.dot, { backgroundColor: theme.primary }]} />}</View>
                     <View style={{ flex: 1 }}>
                       <Text style={[formStyles.inputText, { color: theme.ink, fontFamily: active ? FONTS.bodyBold : FONTS.body }]}>{lang === 'hi' ? x.hi : x.en}</Text>
-                      {!!x.last_date && (
-                        <Text style={[formStyles.small, { color: theme.muted }]}>
-                          {t('lastDate')} {formatDate(x.last_date, lang)}
-                        </Text>
-                      )}
                     </View>
                   </Pressable>
                 );
               })}
             </Field>
+          ) : sections.general ? null : (
+            <Text style={[formStyles.small, { color: theme.primary, marginBottom: 14 }]}>{t('notOpenNow')}</Text>
           )}
 
           <Field theme={theme} label={t('entryKind')} required>
@@ -331,6 +322,17 @@ export default function ContributeScreen() {
               style={[inputStyle(theme, !!errors.body), { minHeight: 220, maxHeight: 420, paddingTop: 10, lineHeight: 26 }]}
               accessibilityLabel={t(kind === 'poem' ? 'poemText' : 'articleText')}
             />
+            {kind === 'article' && (
+              <Text style={[formStyles.small, { color: theme.ink, marginTop: 6 }]}>
+                {t('wordLimit')}: {t('minWords')} {words.min}, {t('maxWords')} {words.max} {t('words')} · {t('font')}: {t('fontName')}
+                {typed > 0 && (
+                  <Text style={{ fontFamily: FONTS.bodyBold, color: typed < words.min || typed > words.max ? theme.primary : '#1E7B4A' }}>
+                    {'\n'}
+                    {typed} {t('words')}
+                  </Text>
+                )}
+              </Text>
+            )}
           </Field>
 
           <Field theme={theme} label={t('attachments')} error={errors.file} hint={`${t('entryFileType')} · ${t('fileMax')} ${humanBytes(maxBytes)}`}>
@@ -398,9 +400,9 @@ export default function ContributeScreen() {
 const styles = StyleSheet.create({
   page: { padding: 16, paddingBottom: 40, maxWidth: 680, width: '100%', alignSelf: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderWidth: 1, borderRadius: 14, marginBottom: 18 },
-  tab: { flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 10, paddingHorizontal: 6 },
-  tabText: { fontFamily: FONTS.bodyBold, fontSize: 15, lineHeight: 22, flexShrink: 1 },
+  section: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 18 },
+  sectionText: { flex: 1, fontFamily: FONTS.bodyBold, fontSize: 16.5, lineHeight: 24 },
+  fixed: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, padding: 12, marginTop: 10 },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, minHeight: 38, justifyContent: 'center' },
   chipText: { fontFamily: FONTS.bodyMedium, fontSize: 14.5 },
   topic: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 8 },

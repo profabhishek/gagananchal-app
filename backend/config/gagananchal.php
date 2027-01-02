@@ -26,6 +26,8 @@ return [
         'max_file_mb' => (int) env('GAGAN_ENTRY_MAX_FILE_MB', 10),
         'extensions' => ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'],
         'max_text' => 50000,
+        'min_words' => 3000,          // articles only, not poems
+        'max_words' => 5000,
         'max_per_day' => 10,          // per reader
     ],
 

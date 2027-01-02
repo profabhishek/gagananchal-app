@@ -17,19 +17,14 @@ export const SMRITI_COLORS: Record<SmritiKey, string> = {
 export const CREAM = '#FFF6E4';
 export const GOLD = '#E3B75C';
 
-/** "Smriti Ke Sandarbh Se" on Home: four coloured cards, short enough that the issues below stay in view. */
+/** The four categories of earlier writing on Home: coloured cards without a heading, short enough that the issues below stay in view. */
 export function SmritiSection() {
-  const { theme, t, lang } = useSettings();
+  const { theme, lang } = useSettings();
   const { width } = useWindowDimensions();
   const four = width >= 700;
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.head}>
-        <Text style={[styles.title, { color: theme.ink }]}>{t('smritiTitle')}</Text>
-        <View style={[styles.rule, { backgroundColor: theme.accent }]} />
-        <View style={[styles.diamond, { backgroundColor: theme.accent }]} />
-      </View>
       <View style={styles.grid}>
         {SMRITI.map((s) => (
           <Pressable
@@ -89,10 +84,6 @@ export function Motif({ name, size = 74 }: { name: SmritiKey; size?: number }) {
 
 const styles = StyleSheet.create({
   wrap: { marginHorizontal: 18, marginTop: 20 },
-  head: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  title: { fontFamily: FONTS.bodyBold, fontSize: 20, lineHeight: 30, marginRight: 12 },
-  rule: { flex: 1, height: 1, opacity: 0.6 },
-  diamond: { width: 7, height: 7, transform: [{ rotate: '45deg' }], marginLeft: 5 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   card: { flexGrow: 1, minHeight: 74, overflow: 'hidden', justifyContent: 'flex-end', paddingHorizontal: 13, paddingVertical: 10 },
   motif: { position: 'absolute', right: -14, top: -14, opacity: 0.36 },

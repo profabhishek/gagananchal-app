@@ -27,6 +27,13 @@ Never commit `.env` files or database passwords.
 - **Every issue opening the same pages** is fixed: Apache's cache on the ICCR server mixed up the API's addresses, so the backend now marks every reply `no-store` (`backend/app/Http/Middleware/NeverCache.php`). Keep it.
 - **Zoom** buttons in the reader, and pinch directly on the page.
 
+## Version 1.5 (January 2027)
+
+- **Topic of an issue**: Admin → Entries → By issue. Each two-month issue can have one fixed topic; everything sent for it comes under that topic.
+- **General section** in the Submit tab ("हिन्दी साहित्य / कला / संस्कृति आलेख एवं कविताएँ"): no issue or topic to choose. Switch in Admin → Entries.
+- **Articles** typed in the app must have 3000–5000 words (`min_words`, `max_words` in `backend/config/gagananchal.php`); poems and attached files are not limited.
+- Last dates are not shown in the app; entries still close on them. The Information Form is switched off.
+
 ## Version 1.2 (December 2026)
 
 - **Likes, comments, share** on every issue and Smriti entry. Comments show at once; readers can report and block, three reports hide a comment, and the admin can remove comments, block readers and edit the word list (Admin → Comments).

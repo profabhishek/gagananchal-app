@@ -22,8 +22,8 @@ class PushNotifier
         $smriti = $issue->isSmriti() ? Issue::SMRITI[$issue->section] ?? null : null;
 
         return $this->broadcast(
-            $smriti ? 'स्मृति के संदर्भ से · '.$smriti[0] : 'गगनांचल का नया अंक',
-            $smriti ? 'Smriti Ke Sandarbh Se · '.$smriti[1] : 'New Gagananchal issue',
+            $smriti ? 'गगनांचल · '.$smriti[0] : 'गगनांचल का नया अंक',
+            $smriti ? 'Gagananchal · '.$smriti[1] : 'New Gagananchal issue',
             $issue->title_hi ?: $issue->title,
             $issue->title_hi && ! $smriti ? $issue->title_hi : $issue->title,
             ['issueId' => $issue->id],
@@ -35,8 +35,8 @@ class PushNotifier
         return $this->broadcast(
             'रचनाएँ आमंत्रित हैं',
             'Entries are open',
-            $period->label('hi').' अंक के लिए अपना लेख या कविता भेजें।',
-            'Send your article or poem for the '.$period->label('en').' issue.',
+            $period->label('hi').' अंक के लिए अपना लेख या कविता भेजें।'.($period->topic_hi ? ' विषय: '.$period->topic_hi.'।' : ''),
+            'Send your article or poem for the '.$period->label('en').' issue.'.($period->topic_en ? ' Topic: '.$period->topic_en.'.' : ''),
             ['screen' => 'submit', 'period' => $period->key()],
         );
     }

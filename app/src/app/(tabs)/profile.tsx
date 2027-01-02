@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { BrandBar } from '@/components/brand-bar';
-import { BookmarkIcon, CheckIcon, ChevronRight, CommentIcon, PenIcon, PinIcon, ProfileIcon } from '@/components/icons';
+import { BookmarkIcon, CheckIcon, ChevronRight, CommentIcon, PinIcon, ProfileIcon } from '@/components/icons';
 import { OrnamentBand } from '@/components/ornament';
 import { LOGIN_REQUIRED, useAuth } from '@/lib/auth';
 import { ACCOUNT_DELETION_URL, APP_VERSION, ICCR_URL, MEA_URL, PRIVACY_URL, WEBSITE_URL } from '@/lib/config';
@@ -75,19 +75,6 @@ export default function ProfileScreen() {
           <Text style={[styles.navText, { color: theme.ink }]}>{t('feedbackHeading')}</Text>
           <ChevronRight color={theme.muted} />
         </Pressable>
-        {!!auth.token &&
-          (['my-entries', 'blocked'] as const).map((r) => (
-            <Pressable
-              key={r}
-              onPress={() => router.push(`/${r}`)}
-              style={[styles.navRow, { backgroundColor: theme.surface, borderColor: theme.line, borderRadius: theme.radius, marginTop: 10 }]}
-              accessibilityRole="button"
-            >
-              {r === 'my-entries' ? <PenIcon color={theme.primary} /> : <ProfileIcon color={theme.primary} />}
-              <Text style={[styles.navText, { color: theme.ink }]}>{t(r === 'my-entries' ? 'mySubmissions' : 'blockedReaders')}</Text>
-              <ChevronRight color={theme.muted} />
-            </Pressable>
-          ))}
 
         <Text style={[styles.section, { color: theme.ink }]}>{t('theme')}</Text>
         <View style={styles.themeGrid}>

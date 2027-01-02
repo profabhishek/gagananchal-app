@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     @php($title = $issue->title_hi ?: $issue->title)
-    @php($about = $issue->isSmriti() ? 'स्मृति के संदर्भ से · '.(\App\Models\Issue::SMRITI[$issue->section][0] ?? '') : 'गगनांचल · भारतीय सांस्कृतिक संबंध परिषद')
+    @php($about = $issue->isSmriti() ? 'गगनांचल · '.(\App\Models\Issue::SMRITI[$issue->section][0] ?? '') : 'गगनांचल · भारतीय सांस्कृतिक संबंध परिषद')
     <title>{{ $title }} · गगनांचल</title>
     <meta property="og:title" content="{{ $title }}">
     <meta property="og:description" content="{{ $about }}">

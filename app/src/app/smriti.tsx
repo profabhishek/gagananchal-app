@@ -53,7 +53,7 @@ export default function SmritiScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
-      <ScreenHeader title={t('smritiTitle')} />
+      <ScreenHeader title={t('appName')} />
       <ScrollView ref={chips} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chips}>
         {SMRITI.map((s) => {
           const active = s.key === section;
